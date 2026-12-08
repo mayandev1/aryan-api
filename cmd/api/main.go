@@ -49,11 +49,18 @@ func run() error {
 	orderRepo := repository.NewOrderRepository(pool)
 	orderSvc := service.NewOrderService(orderRepo, customerRepo)
 
+	userRepo := repository.NewUserRepository(pool)
+	authSvc, err := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpiresIn)
+	if err != nil {
+		return err
+	}
+
 	router := routes.New(routes.Handlers{
 		Health:    handler.NewHealthHandler(pool),
+		Auth:      handler.NewAuthHandler(authSvc),
 		Customers: handler.NewCustomerHandler(customerSvc),
 		Orders:    handler.NewOrderHandler(orderSvc),
-	})
+	}, authSvc)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.AppPort,

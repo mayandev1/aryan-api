@@ -8,41 +8,52 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/mayandev1/aryan-api/internal/handler"
+	"github.com/mayandev1/aryan-api/internal/middleware"
 )
 
 // Handlers agrupa os handlers usados pelas rotas.
 type Handlers struct {
 	Health    *handler.HealthHandler
+	Auth      *handler.AuthHandler
 	Customers *handler.CustomerHandler
 	Orders    *handler.OrderHandler
 }
 
 // New monta o roteador com os middlewares globais e as rotas.
-func New(h Handlers) http.Handler {
+// Rotas públicas: /health e /auth/*. Todas as demais exigem token JWT.
+func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(chimw.RequestID)
 	r.Use(chimw.Logger)
 	r.Use(chimw.Recoverer)
 
+	// Rotas públicas
 	r.Get("/health", h.Health.Check)
+	r.Post("/auth/register", h.Auth.Register)
+	r.Post("/auth/login", h.Auth.Login)
 
-	r.Route("/customers", func(r chi.Router) {
-		r.Post("/", h.Customers.Create)
-		r.Get("/", h.Customers.List)
-		r.Get("/{id}", h.Customers.Get)
-		r.Put("/{id}", h.Customers.Update)
-		r.Delete("/{id}", h.Customers.Delete)
-		r.Get("/{id}/orders", h.Orders.ListByCustomer)
-	})
+	// Rotas privadas
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.Authenticate(tokens))
 
-	r.Route("/orders", func(r chi.Router) {
-		r.Post("/", h.Orders.Create)
-		r.Get("/", h.Orders.List)
-		r.Get("/{id}", h.Orders.Get)
-		r.Put("/{id}", h.Orders.Update)
-		r.Patch("/{id}/status", h.Orders.UpdateStatus)
-		r.Post("/{id}/cancel", h.Orders.Cancel)
+		r.Route("/customers", func(r chi.Router) {
+			r.Post("/", h.Customers.Create)
+			r.Get("/", h.Customers.List)
+			r.Get("/{id}", h.Customers.Get)
+			r.Put("/{id}", h.Customers.Update)
+			r.Delete("/{id}", h.Customers.Delete)
+			r.Get("/{id}/orders", h.Orders.ListByCustomer)
+		})
+
+		r.Route("/orders", func(r chi.Router) {
+			r.Post("/", h.Orders.Create)
+			r.Get("/", h.Orders.List)
+			r.Get("/{id}", h.Orders.Get)
+			r.Put("/{id}", h.Orders.Update)
+			r.Patch("/{id}/status", h.Orders.UpdateStatus)
+			r.Post("/{id}/cancel", h.Orders.Cancel)
+		})
 	})
 
 	return r

@@ -12,6 +12,11 @@ var (
 	ErrCustomerNotFound   = errors.New("customer not found")
 	ErrOrderNotEditable   = errors.New("only PENDING orders can be edited")
 	ErrConcurrentUpdate   = errors.New("resource was modified by another request, please retry")
+
+	// Mensagem única para e-mail inexistente e senha errada: não revela
+	// quais e-mails estão cadastrados.
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrInvalidToken       = errors.New("invalid or expired token")
 )
 
 // StatusTransitionError indica uma mudança de status não permitida.
