@@ -47,17 +47,33 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &reqErr):
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: reqErr.msg})
+		return
 	case errors.As(err, &valErr):
 		writeJSON(w, http.StatusUnprocessableEntity, ErrorResponse{Error: "validation failed", Fields: valErr.Fields})
-	case errors.Is(err, model.ErrNotFound):
-		writeJSON(w, http.StatusNotFound, ErrorResponse{Error: err.Error()})
-	case errors.Is(err, model.ErrEmailAlreadyExists),
-		errors.Is(err, model.ErrCustomerHasOrders):
-		writeJSON(w, http.StatusConflict, ErrorResponse{Error: err.Error()})
-	default:
-		slog.Error("internal error", "err", err, "method", r.Method, "path", r.URL.Path)
-		writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: "internal server error"})
+		return
 	}
+
+	// Responde com a mensagem do erro de domínio, não com err.Error(),
+	// para não vazar o contexto interno ("getting customer: ...").
+	for _, known := range domainErrors {
+		if errors.Is(err, known.err) {
+			writeJSON(w, known.status, ErrorResponse{Error: known.err.Error()})
+			return
+		}
+	}
+
+	slog.Error("internal error", "err", err, "method", r.Method, "path", r.URL.Path)
+	writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: "internal server error"})
+}
+
+// domainErrors associa cada erro de domínio ao seu status HTTP.
+var domainErrors = []struct {
+	err    error
+	status int
+}{
+	{model.ErrNotFound, http.StatusNotFound},
+	{model.ErrEmailAlreadyExists, http.StatusConflict},
+	{model.ErrCustomerHasOrders, http.StatusConflict},
 }
 
 // decodeJSON lê um único objeto JSON do corpo, recusando campos desconhecidos.

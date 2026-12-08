@@ -12,7 +12,8 @@ import (
 
 // Handlers agrupa os handlers usados pelas rotas.
 type Handlers struct {
-	Health *handler.HealthHandler
+	Health    *handler.HealthHandler
+	Customers *handler.CustomerHandler
 }
 
 // New monta o roteador com os middlewares globais e as rotas.
@@ -24,6 +25,14 @@ func New(h Handlers) http.Handler {
 	r.Use(chimw.Recoverer)
 
 	r.Get("/health", h.Health.Check)
+
+	r.Route("/customers", func(r chi.Router) {
+		r.Post("/", h.Customers.Create)
+		r.Get("/", h.Customers.List)
+		r.Get("/{id}", h.Customers.Get)
+		r.Put("/{id}", h.Customers.Update)
+		r.Delete("/{id}", h.Customers.Delete)
+	})
 
 	return r
 }

@@ -14,7 +14,9 @@ import (
 	"github.com/mayandev1/aryan-api/internal/config"
 	"github.com/mayandev1/aryan-api/internal/database"
 	"github.com/mayandev1/aryan-api/internal/handler"
+	"github.com/mayandev1/aryan-api/internal/repository"
 	"github.com/mayandev1/aryan-api/internal/routes"
+	"github.com/mayandev1/aryan-api/internal/service"
 )
 
 func main() {
@@ -40,8 +42,13 @@ func run() error {
 	}
 	defer pool.Close()
 
+	// Montagem das camadas: repository -> service -> handler.
+	customerRepo := repository.NewCustomerRepository(pool)
+	customerSvc := service.NewCustomerService(customerRepo)
+
 	router := routes.New(routes.Handlers{
-		Health: handler.NewHealthHandler(pool),
+		Health:    handler.NewHealthHandler(pool),
+		Customers: handler.NewCustomerHandler(customerSvc),
 	})
 
 	srv := &http.Server{
