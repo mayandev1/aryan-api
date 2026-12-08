@@ -1,0 +1,24 @@
+# Binários compilados
+/bin/
+/aryan-api
+*.exe
+*.test
+*.out
+
+# Cobertura de testes
+coverage.*
+*.coverprofile
+
+# Variáveis de ambiente (contêm credenciais) — nunca versionar
+.env
+.env.*
+!.env.example
+
+# Workspace Go local
+go.work
+go.work.sum
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
