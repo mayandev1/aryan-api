@@ -74,6 +74,9 @@ var domainErrors = []struct {
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrEmailAlreadyExists, http.StatusConflict},
 	{model.ErrCustomerHasOrders, http.StatusConflict},
+	// O cliente informado no corpo do pedido não existe: a requisição é
+	// válida em formato, mas não pode ser processada.
+	{model.ErrCustomerNotFound, http.StatusUnprocessableEntity},
 }
 
 // decodeJSON lê um único objeto JSON do corpo, recusando campos desconhecidos.

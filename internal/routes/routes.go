@@ -14,6 +14,7 @@ import (
 type Handlers struct {
 	Health    *handler.HealthHandler
 	Customers *handler.CustomerHandler
+	Orders    *handler.OrderHandler
 }
 
 // New monta o roteador com os middlewares globais e as rotas.
@@ -32,6 +33,14 @@ func New(h Handlers) http.Handler {
 		r.Get("/{id}", h.Customers.Get)
 		r.Put("/{id}", h.Customers.Update)
 		r.Delete("/{id}", h.Customers.Delete)
+		r.Get("/{id}/orders", h.Orders.ListByCustomer)
+	})
+
+	r.Route("/orders", func(r chi.Router) {
+		r.Post("/", h.Orders.Create)
+		r.Get("/", h.Orders.List)
+		r.Get("/{id}", h.Orders.Get)
+		r.Put("/{id}", h.Orders.Update)
 	})
 
 	return r

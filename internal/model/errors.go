@@ -9,6 +9,7 @@ var (
 	ErrNotFound           = errors.New("resource not found")
 	ErrEmailAlreadyExists = errors.New("email already registered")
 	ErrCustomerHasOrders  = errors.New("customer has orders and cannot be deleted")
+	ErrCustomerNotFound   = errors.New("customer not found")
 )
 
 // ValidationError lista os campos inválidos e o motivo de cada um.

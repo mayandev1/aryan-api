@@ -46,9 +46,13 @@ func run() error {
 	customerRepo := repository.NewCustomerRepository(pool)
 	customerSvc := service.NewCustomerService(customerRepo)
 
+	orderRepo := repository.NewOrderRepository(pool)
+	orderSvc := service.NewOrderService(orderRepo, customerRepo)
+
 	router := routes.New(routes.Handlers{
 		Health:    handler.NewHealthHandler(pool),
 		Customers: handler.NewCustomerHandler(customerSvc),
+		Orders:    handler.NewOrderHandler(orderSvc),
 	})
 
 	srv := &http.Server{
