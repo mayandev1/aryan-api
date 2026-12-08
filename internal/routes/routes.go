@@ -6,7 +6,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
+	httpSwagger "github.com/swaggo/http-swagger/v2"
 
+	_ "github.com/mayandev1/aryan-api/docs" // registra a especificação gerada pelo swag
 	"github.com/mayandev1/aryan-api/internal/handler"
 	"github.com/mayandev1/aryan-api/internal/middleware"
 )
@@ -20,7 +22,7 @@ type Handlers struct {
 }
 
 // New monta o roteador com os middlewares globais e as rotas.
-// Rotas públicas: /health e /auth/*. Todas as demais exigem token JWT.
+// Rotas públicas: /health, /swagger e /auth/*. As demais exigem token JWT.
 func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
 	r := chi.NewRouter()
 
@@ -30,6 +32,7 @@ func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
 
 	// Rotas públicas
 	r.Get("/health", h.Health.Check)
+	r.Get("/swagger/*", httpSwagger.Handler())
 	r.Post("/auth/register", h.Auth.Register)
 	r.Post("/auth/login", h.Auth.Login)
 

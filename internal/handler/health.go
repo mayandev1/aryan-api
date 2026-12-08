@@ -27,6 +27,13 @@ type healthResponse struct {
 }
 
 // Check verifica a saúde da API e do banco de dados.
+//
+//	@Summary	Health check
+//	@Tags		health
+//	@Produce	json
+//	@Success	200	{object}	healthResponse
+//	@Failure	503	{object}	healthResponse
+//	@Router		/health [get]
 func (h *HealthHandler) Check(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()

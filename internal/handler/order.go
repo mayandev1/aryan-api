@@ -23,6 +23,20 @@ type OrderListResponse struct {
 	Offset int           `json:"offset" example:"0"`
 }
 
+// Create cria um pedido com status PENDING.
+//
+//	@Summary		Create an order
+//	@Description	New orders start as PENDING. total_amount: non-negative, up to 2 decimal places.
+//	@Tags			orders
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		model.CreateOrderInput	true	"Order data"
+//	@Success		201		{object}	model.Order
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		401		{object}	ErrorResponse
+//	@Failure		422		{object}	ErrorResponse	"Validation error or customer not found"
+//	@Router			/orders [post]
 func (h *OrderHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var in model.CreateOrderInput
 	if err := decodeJSON(w, r, &in); err != nil {
@@ -39,6 +53,18 @@ func (h *OrderHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, order)
 }
 
+// List lista pedidos com paginação.
+//
+//	@Summary	List orders
+//	@Tags		orders
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		limit	query		int	false	"Page size (1-100)"	default(20)
+//	@Param		offset	query		int	false	"Items to skip"		default(0)
+//	@Success	200		{object}	OrderListResponse
+//	@Failure	400		{object}	ErrorResponse
+//	@Failure	401		{object}	ErrorResponse
+//	@Router		/orders [get]
 func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 	limit, offset, err := pagination(r)
 	if err != nil {
@@ -54,6 +80,20 @@ func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, OrderListResponse{Data: orders, Limit: limit, Offset: offset})
 }
 
+// ListByCustomer lista os pedidos de um cliente.
+//
+//	@Summary	List orders of a customer
+//	@Tags		orders
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id		path		string	true	"Customer ID (UUID)"
+//	@Param		limit	query		int		false	"Page size (1-100)"	default(20)
+//	@Param		offset	query		int		false	"Items to skip"		default(0)
+//	@Success	200		{object}	OrderListResponse
+//	@Failure	400		{object}	ErrorResponse
+//	@Failure	401		{object}	ErrorResponse
+//	@Failure	404		{object}	ErrorResponse	"Customer not found"
+//	@Router		/customers/{id}/orders [get]
 func (h *OrderHandler) ListByCustomer(w http.ResponseWriter, r *http.Request) {
 	customerID, err := pathID(r, "id")
 	if err != nil {
@@ -74,6 +114,18 @@ func (h *OrderHandler) ListByCustomer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, OrderListResponse{Data: orders, Limit: limit, Offset: offset})
 }
 
+// Get busca um pedido pelo ID.
+//
+//	@Summary	Get an order
+//	@Tags		orders
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id	path		string	true	"Order ID (UUID)"
+//	@Success	200	{object}	model.Order
+//	@Failure	400	{object}	ErrorResponse
+//	@Failure	401	{object}	ErrorResponse
+//	@Failure	404	{object}	ErrorResponse
+//	@Router		/orders/{id} [get]
 func (h *OrderHandler) Get(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -89,6 +141,23 @@ func (h *OrderHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, order)
 }
 
+// Update altera descrição e valor de um pedido PENDING.
+//
+//	@Summary		Update an order
+//	@Description	Only PENDING orders can be edited (409 otherwise).
+//	@Tags			orders
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Order ID (UUID)"
+//	@Param			body	body		model.UpdateOrderInput	true	"New description and amount"
+//	@Success		200		{object}	model.Order
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		401		{object}	ErrorResponse
+//	@Failure		404		{object}	ErrorResponse
+//	@Failure		409		{object}	ErrorResponse	"Order is not PENDING"
+//	@Failure		422		{object}	ErrorResponse
+//	@Router			/orders/{id} [put]
 func (h *OrderHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -110,6 +179,24 @@ func (h *OrderHandler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, order)
 }
 
+// UpdateStatus muda o status de um pedido.
+//
+//	@Summary		Change order status
+//	@Description	Allowed transitions: PENDING→CONFIRMED|CANCELLED, CONFIRMED→PROCESSING|CANCELLED,
+//	@Description	PROCESSING→SHIPPED|CANCELLED, SHIPPED→DELIVERED. DELIVERED and CANCELLED are final.
+//	@Tags			orders
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string							true	"Order ID (UUID)"
+//	@Param			body	body		model.UpdateOrderStatusInput	true	"Target status"
+//	@Success		200		{object}	model.Order
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		401		{object}	ErrorResponse
+//	@Failure		404		{object}	ErrorResponse
+//	@Failure		409		{object}	ErrorResponse	"Transition not allowed"
+//	@Failure		422		{object}	ErrorResponse	"Unknown status"
+//	@Router			/orders/{id}/status [patch]
 func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -131,6 +218,20 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, order)
 }
 
+// Cancel cancela um pedido.
+//
+//	@Summary		Cancel an order
+//	@Description	Orders can be cancelled while PENDING, CONFIRMED or PROCESSING.
+//	@Tags			orders
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Order ID (UUID)"
+//	@Success		200	{object}	model.Order
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		401	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		409	{object}	ErrorResponse	"Order cannot be cancelled"
+//	@Router			/orders/{id}/cancel [post]
 func (h *OrderHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {

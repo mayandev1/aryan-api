@@ -1,4 +1,18 @@
 // Comando api inicia o servidor HTTP da ARYAN API.
+//
+// As anotações abaixo (@title, @version...) são lidas pelo swag para gerar
+// a documentação OpenAPI em docs/. Para regenerar: swag init -g cmd/api/main.go
+//
+//	@title						ARYAN API
+//	@version					1.0
+//	@description				RESTful API for customer and order management built with Go and PostgreSQL.
+//	@license.name				MIT
+//	@license.url				https://github.com/mayandev1/aryan-api/blob/main/LICENSE
+//	@BasePath					/
+//	@securityDefinitions.apikey	BearerAuth
+//	@in							header
+//	@name						Authorization
+//	@description				Type "Bearer " followed by the token returned by POST /auth/login.
 package main
 
 import (
