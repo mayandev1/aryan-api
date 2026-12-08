@@ -10,7 +10,18 @@ var (
 	ErrEmailAlreadyExists = errors.New("email already registered")
 	ErrCustomerHasOrders  = errors.New("customer has orders and cannot be deleted")
 	ErrCustomerNotFound   = errors.New("customer not found")
+	ErrOrderNotEditable   = errors.New("only PENDING orders can be edited")
+	ErrConcurrentUpdate   = errors.New("resource was modified by another request, please retry")
 )
+
+// StatusTransitionError indica uma mudança de status não permitida.
+type StatusTransitionError struct {
+	From, To OrderStatus
+}
+
+func (e *StatusTransitionError) Error() string {
+	return "cannot change order status from " + string(e.From) + " to " + string(e.To)
+}
 
 // ValidationError lista os campos inválidos e o motivo de cada um.
 type ValidationError struct {

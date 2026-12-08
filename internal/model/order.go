@@ -17,6 +17,16 @@ const (
 	OrderStatusCancelled  OrderStatus = "CANCELLED"
 )
 
+// IsValid informa se o status é um dos valores conhecidos.
+func (s OrderStatus) IsValid() bool {
+	switch s {
+	case OrderStatusPending, OrderStatusConfirmed, OrderStatusProcessing,
+		OrderStatusShipped, OrderStatusDelivered, OrderStatusCancelled:
+		return true
+	}
+	return false
+}
+
 // Order é um pedido feito por um cliente.
 //
 // TotalAmount usa json.Number para trafegar o valor como número decimal
@@ -36,6 +46,11 @@ type CreateOrderInput struct {
 	CustomerID  string      `json:"customer_id" example:"3f1c2a9e-8b7d-4c6e-9f2a-1b2c3d4e5f60"`
 	Description string      `json:"description" example:"Notebook 14 polegadas"`
 	TotalAmount json.Number `json:"total_amount" swaggertype:"number" example:"3499.90"`
+}
+
+// UpdateOrderStatusInput é o corpo da requisição de mudança de status.
+type UpdateOrderStatusInput struct {
+	Status OrderStatus `json:"status" enums:"PENDING,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,CANCELLED" example:"CONFIRMED"`
 }
 
 // UpdateOrderInput são os dados que podem ser alterados em um pedido.

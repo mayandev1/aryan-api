@@ -81,17 +81,38 @@ func (r *OrderRepository) GetByID(ctx context.Context, id string) (model.Order, 
 	return o, nil
 }
 
-func (r *OrderRepository) Update(ctx context.Context, id string, in model.UpdateOrderInput) (model.Order, error) {
+// Update altera descrição e valor somente se o pedido ainda estiver no
+// status esperado. Se outra requisição mudou o status nesse meio-tempo,
+// nenhuma linha é afetada e o retorno é model.ErrNotFound.
+func (r *OrderRepository) Update(ctx context.Context, id string, expected model.OrderStatus, in model.UpdateOrderInput) (model.Order, error) {
 	row := r.db.QueryRow(ctx,
 		`UPDATE orders
-		 SET description = $2, total_amount = $3::text::numeric, updated_at = now()
-		 WHERE id = $1
+		 SET description = $3, total_amount = $4::text::numeric, updated_at = now()
+		 WHERE id = $1 AND status = $2
 		 RETURNING `+orderColumns,
-		id, in.Description, in.TotalAmount.String())
+		id, expected, in.Description, in.TotalAmount.String())
 
 	o, err := scanOrder(row)
 	if err != nil {
 		return model.Order{}, fmt.Errorf("updating order: %w", mapError(err))
+	}
+	return o, nil
+}
+
+// UpdateStatus troca o status de from para to de forma atômica: o
+// "AND status = from" garante que duas requisições simultâneas não
+// apliquem transições conflitantes.
+func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, from, to model.OrderStatus) (model.Order, error) {
+	row := r.db.QueryRow(ctx,
+		`UPDATE orders
+		 SET status = $3, updated_at = now()
+		 WHERE id = $1 AND status = $2
+		 RETURNING `+orderColumns,
+		id, from, to)
+
+	o, err := scanOrder(row)
+	if err != nil {
+		return model.Order{}, fmt.Errorf("updating order status: %w", mapError(err))
 	}
 	return o, nil
 }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -23,7 +24,8 @@ type OrderRepository interface {
 	List(ctx context.Context, limit, offset int) ([]model.Order, error)
 	ListByCustomer(ctx context.Context, customerID string, limit, offset int) ([]model.Order, error)
 	GetByID(ctx context.Context, id string) (model.Order, error)
-	Update(ctx context.Context, id string, in model.UpdateOrderInput) (model.Order, error)
+	Update(ctx context.Context, id string, expected model.OrderStatus, in model.UpdateOrderInput) (model.Order, error)
+	UpdateStatus(ctx context.Context, id string, from, to model.OrderStatus) (model.Order, error)
 }
 
 // CustomerGetter permite verificar se um cliente existe.
@@ -74,6 +76,8 @@ func (s *OrderService) GetByID(ctx context.Context, id string) (model.Order, err
 	return s.orders.GetByID(ctx, id)
 }
 
+// Update altera descrição e valor. Regra: só pedidos PENDING podem ser
+// editados; depois de confirmado, o pedido fica congelado.
 func (s *OrderService) Update(ctx context.Context, id string, in model.UpdateOrderInput) (model.Order, error) {
 	var v validator
 	in.Description = normalizeDescription(&v, in.Description)
@@ -81,7 +85,49 @@ func (s *OrderService) Update(ctx context.Context, id string, in model.UpdateOrd
 	if err := v.err(); err != nil {
 		return model.Order{}, err
 	}
-	return s.orders.Update(ctx, id, in)
+
+	current, err := s.orders.GetByID(ctx, id)
+	if err != nil {
+		return model.Order{}, err
+	}
+	if current.Status != model.OrderStatusPending {
+		return model.Order{}, model.ErrOrderNotEditable
+	}
+
+	order, err := s.orders.Update(ctx, id, model.OrderStatusPending, in)
+	if errors.Is(err, model.ErrNotFound) {
+		// Existia como PENDING há um instante: outra requisição mudou o pedido.
+		return model.Order{}, model.ErrConcurrentUpdate
+	}
+	return order, err
+}
+
+// UpdateStatus muda o status seguindo as transições permitidas.
+func (s *OrderService) UpdateStatus(ctx context.Context, id string, to model.OrderStatus) (model.Order, error) {
+	if !to.IsValid() {
+		return model.Order{}, &model.ValidationError{Fields: map[string]string{
+			"status": "must be one of PENDING, CONFIRMED, PROCESSING, SHIPPED, DELIVERED, CANCELLED",
+		}}
+	}
+
+	current, err := s.orders.GetByID(ctx, id)
+	if err != nil {
+		return model.Order{}, err
+	}
+	if !canTransition(current.Status, to) {
+		return model.Order{}, &model.StatusTransitionError{From: current.Status, To: to}
+	}
+
+	order, err := s.orders.UpdateStatus(ctx, id, current.Status, to)
+	if errors.Is(err, model.ErrNotFound) {
+		return model.Order{}, model.ErrConcurrentUpdate
+	}
+	return order, err
+}
+
+// Cancel é um atalho para UpdateStatus(id, CANCELLED).
+func (s *OrderService) Cancel(ctx context.Context, id string) (model.Order, error) {
+	return s.UpdateStatus(ctx, id, model.OrderStatusCancelled)
 }
 
 func normalizeDescription(v *validator, description string) string {

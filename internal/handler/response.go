@@ -40,8 +40,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // Erros desconhecidos viram 500 sem expor detalhes ao cliente.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	var (
-		reqErr *requestError
-		valErr *model.ValidationError
+		reqErr        *requestError
+		valErr        *model.ValidationError
+		transitionErr *model.StatusTransitionError
 	)
 
 	switch {
@@ -50,6 +51,9 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	case errors.As(err, &valErr):
 		writeJSON(w, http.StatusUnprocessableEntity, ErrorResponse{Error: "validation failed", Fields: valErr.Fields})
+		return
+	case errors.As(err, &transitionErr):
+		writeJSON(w, http.StatusConflict, ErrorResponse{Error: transitionErr.Error()})
 		return
 	}
 
@@ -77,6 +81,8 @@ var domainErrors = []struct {
 	// O cliente informado no corpo do pedido não existe: a requisição é
 	// válida em formato, mas não pode ser processada.
 	{model.ErrCustomerNotFound, http.StatusUnprocessableEntity},
+	{model.ErrOrderNotEditable, http.StatusConflict},
+	{model.ErrConcurrentUpdate, http.StatusConflict},
 }
 
 // decodeJSON lê um único objeto JSON do corpo, recusando campos desconhecidos.

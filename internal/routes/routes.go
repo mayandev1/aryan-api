@@ -41,6 +41,8 @@ func New(h Handlers) http.Handler {
 		r.Get("/", h.Orders.List)
 		r.Get("/{id}", h.Orders.Get)
 		r.Put("/{id}", h.Orders.Update)
+		r.Patch("/{id}/status", h.Orders.UpdateStatus)
+		r.Post("/{id}/cancel", h.Orders.Cancel)
 	})
 
 	return r
