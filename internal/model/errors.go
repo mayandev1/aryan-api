@@ -1,0 +1,19 @@
+// Package model define as entidades de domínio e os erros compartilhados
+// entre as camadas da aplicação.
+package model
+
+import "errors"
+
+// Erros de domínio. O handler converte cada um no status HTTP adequado.
+var (
+	ErrNotFound           = errors.New("resource not found")
+	ErrEmailAlreadyExists = errors.New("email already registered")
+	ErrCustomerHasOrders  = errors.New("customer has orders and cannot be deleted")
+)
+
+// ValidationError lista os campos inválidos e o motivo de cada um.
+type ValidationError struct {
+	Fields map[string]string
+}
+
+func (e *ValidationError) Error() string { return "validation failed" }
