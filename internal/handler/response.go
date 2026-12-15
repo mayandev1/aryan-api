@@ -3,8 +3,11 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/mayandev1/aryan-api/internal/model"
 )
@@ -98,14 +101,39 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	dec.DisallowUnknownFields()
 
 	if err := dec.Decode(dst); err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			return badRequest("request body too large")
-		}
-		return badRequest("invalid JSON body: " + err.Error())
+		return badRequest(jsonErrorMessage(err))
 	}
 	if dec.More() {
 		return badRequest("request body must contain a single JSON object")
 	}
 	return nil
+}
+
+// jsonErrorMessage descreve o problema do JSON sem expor detalhes internos
+// (como o nome das structs Go, que aparecem nas mensagens originais).
+func jsonErrorMessage(err error) string {
+	var (
+		maxErr    *http.MaxBytesError
+		syntaxErr *json.SyntaxError
+		typeErr   *json.UnmarshalTypeError
+	)
+
+	switch {
+	case errors.As(err, &maxErr):
+		return "request body too large"
+	case errors.Is(err, io.EOF):
+		return "request body is empty"
+	case errors.As(err, &syntaxErr), errors.Is(err, io.ErrUnexpectedEOF):
+		return "malformed JSON"
+	case errors.As(err, &typeErr):
+		if typeErr.Field != "" {
+			return fmt.Sprintf("field %q has an invalid type", typeErr.Field)
+		}
+		return "request body must be a JSON object"
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		// Mensagem do DisallowUnknownFields: só o nome do campo enviado.
+		return "unknown field " + strings.TrimPrefix(err.Error(), "json: unknown field ")
+	default:
+		return "invalid JSON body"
+	}
 }

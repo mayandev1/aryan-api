@@ -35,6 +35,7 @@ func New(h Handlers, tokens middleware.TokenValidator, opts Options) http.Handle
 	r.Use(chimw.RequestID)
 	r.Use(chimw.Logger)
 	r.Use(chimw.Recoverer)
+	r.Use(middleware.SecurityHeaders)
 
 	// Rotas públicas
 	r.Get("/health", h.Health.Check)

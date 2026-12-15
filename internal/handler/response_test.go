@@ -171,3 +171,32 @@ func TestPathID(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeJSONMessages(t *testing.T) {
+	type payload struct {
+		Name string `json:"name"`
+	}
+
+	tests := map[string]string{
+		``:                          "request body is empty",
+		`{"name":`:                  "malformed JSON",
+		`{"name" "x"}`:              "malformed JSON",
+		`{"name":123}`:              `field "name" has an invalid type`,
+		`[1,2]`:                     "request body must be a JSON object",
+		`{"name":"a","admin":true}`: `unknown field "admin"`,
+	}
+
+	for body, want := range tests {
+		t.Run(want, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			err := decodeJSON(httptest.NewRecorder(), req, &payload{})
+			if err == nil || err.Error() != want {
+				t.Fatalf("err = %v, want %q", err, want)
+			}
+			// Nomes internos do Go nunca aparecem na resposta.
+			if strings.Contains(err.Error(), "payload") || strings.Contains(err.Error(), "Go ") {
+				t.Errorf("message leaks internals: %q", err.Error())
+			}
+		})
+	}
+}
