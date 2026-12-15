@@ -241,6 +241,10 @@ paths:
           description: Invalid email or password
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "429":
+          description: Too many requests
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
       summary: Log in
       tags:
       - auth
@@ -248,6 +252,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: The first user can be created without a token. After that, only
+        logged-in users can register new users.
       parameters:
       - description: 'User data (password: 8 to 72 bytes)'
         in: body
@@ -266,6 +272,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Token required (users already exist) or invalid
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "409":
           description: Email already registered
           schema:
@@ -274,6 +284,12 @@ paths:
           description: Unprocessable Entity
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "429":
+          description: Too many requests
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Register a user
       tags:
       - auth

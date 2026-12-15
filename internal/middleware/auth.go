@@ -19,9 +19,26 @@ var userIDKey = contextKey{}
 // Authenticate exige um header "Authorization: Bearer <token>" válido.
 // Sem ele, responde 401 e não chama o próximo handler.
 func Authenticate(validator TokenValidator) func(http.Handler) http.Handler {
+	return auth(validator, true)
+}
+
+// OptionalAuthenticate aceita requisições sem o header Authorization (o
+// handler decide o que elas podem fazer). Se o header vier, ele precisa ser
+// válido: um token inválido nunca é tratado como "sem login".
+func OptionalAuthenticate(validator TokenValidator) func(http.Handler) http.Handler {
+	return auth(validator, false)
+}
+
+func auth(validator TokenValidator, required bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+			header := r.Header.Get("Authorization")
+			if header == "" && !required {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			scheme, token, ok := strings.Cut(header, " ")
 			if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
 				unauthorized(w, "missing or malformed Authorization header")
 				return
@@ -29,7 +46,7 @@ func Authenticate(validator TokenValidator) func(http.Handler) http.Handler {
 
 			userID, err := validator.ValidateToken(strings.TrimSpace(token))
 			if err != nil {
-				unauthorized(w, err.Error())
+				unauthorized(w, "invalid or expired token")
 				return
 			}
 
@@ -49,6 +66,7 @@ func unauthorized(w http.ResponseWriter, msg string) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="aryan-api"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
-	// msg vem de constantes internas, sem aspas, então é seguro montar à mão.
+	// msg é sempre uma das constantes acima (sem aspas), então é seguro
+	// montar o JSON à mão.
 	_, _ = w.Write([]byte(`{"error":"` + msg + `"}` + "\n"))
 }

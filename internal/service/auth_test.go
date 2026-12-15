@@ -28,6 +28,15 @@ func (f *fakeUserRepo) Create(_ context.Context, name, email, hash string) (mode
 	return u, nil
 }
 
+func (f *fakeUserRepo) CreateFirst(ctx context.Context, name, email, hash string) (model.User, error) {
+	if len(f.users) > 0 {
+		return model.User{}, model.ErrAuthRequired
+	}
+	return f.Create(ctx, name, email, hash)
+}
+
+func (f *fakeUserRepo) HasUsers(context.Context) (bool, error) { return len(f.users) > 0, nil }
+
 func (f *fakeUserRepo) GetByEmail(_ context.Context, email string) (model.User, error) {
 	u, ok := f.users[strings.ToLower(email)]
 	if !ok {
@@ -51,7 +60,7 @@ func TestRegisterHashesPassword(t *testing.T) {
 
 	user, err := svc.Register(context.Background(), model.RegisterInput{
 		Name: "Maria", Email: "Maria@Example.com", Password: "senha-forte-123",
-	})
+	}, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -87,7 +96,7 @@ func TestRegisterPasswordLength(t *testing.T) {
 			svc, _ := newTestAuthService(t)
 			_, err := svc.Register(context.Background(), model.RegisterInput{
 				Name: "X", Email: "x@example.com", Password: tt.password,
-			})
+			}, false)
 
 			var valErr *model.ValidationError
 			gotErr := errors.As(err, &valErr)
@@ -102,7 +111,7 @@ func TestLoginAndValidateToken(t *testing.T) {
 	svc, _ := newTestAuthService(t)
 	ctx := context.Background()
 
-	if _, err := svc.Register(ctx, model.RegisterInput{Name: "Maria", Email: "maria@example.com", Password: "senha-forte-123"}); err != nil {
+	if _, err := svc.Register(ctx, model.RegisterInput{Name: "Maria", Email: "maria@example.com", Password: "senha-forte-123"}, false); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 
@@ -126,7 +135,7 @@ func TestLoginAndValidateToken(t *testing.T) {
 func TestLoginInvalidCredentials(t *testing.T) {
 	svc, _ := newTestAuthService(t)
 	ctx := context.Background()
-	_, _ = svc.Register(ctx, model.RegisterInput{Name: "Maria", Email: "maria@example.com", Password: "senha-forte-123"})
+	_, _ = svc.Register(ctx, model.RegisterInput{Name: "Maria", Email: "maria@example.com", Password: "senha-forte-123"}, false)
 
 	for name, in := range map[string]model.LoginInput{
 		"wrong password": {Email: "maria@example.com", Password: "errada-123"},
@@ -192,5 +201,29 @@ func TestValidateTokenRejectsInvalidTokens(t *testing.T) {
 	// Controle: o mesmo token com as claims válidas é aceito.
 	if _, err := svc.ValidateToken(signToken(t, jwt.SigningMethodHS256, []byte(testSecret), valid)); err != nil {
 		t.Errorf("valid token rejected: %v", err)
+	}
+}
+
+func TestRegisterAccessRule(t *testing.T) {
+	ctx := context.Background()
+	in := func(email string) model.RegisterInput {
+		return model.RegisterInput{Name: "U", Email: email, Password: "senha-forte-123"}
+	}
+
+	svc, _ := newTestAuthService(t)
+
+	// Sistema vazio: o primeiro usuário entra sem login.
+	if _, err := svc.Register(ctx, in("first@example.com"), false); err != nil {
+		t.Fatalf("first user without login: %v", err)
+	}
+
+	// Já existe usuário: sem login é recusado.
+	if _, err := svc.Register(ctx, in("second@example.com"), false); !errors.Is(err, model.ErrAuthRequired) {
+		t.Fatalf("second user without login: err = %v, want ErrAuthRequired", err)
+	}
+
+	// Com login, o cadastro funciona.
+	if _, err := svc.Register(ctx, in("second@example.com"), true); err != nil {
+		t.Fatalf("second user with login: %v", err)
 	}
 }

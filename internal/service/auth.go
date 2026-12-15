@@ -23,6 +23,8 @@ const (
 // UserRepository é o que o serviço de autenticação precisa da camada de dados.
 type UserRepository interface {
 	Create(ctx context.Context, name, email, passwordHash string) (model.User, error)
+	CreateFirst(ctx context.Context, name, email, passwordHash string) (model.User, error)
+	HasUsers(ctx context.Context) (bool, error)
 	GetByEmail(ctx context.Context, email string) (model.User, error)
 }
 
@@ -50,7 +52,24 @@ func NewAuthService(users UserRepository, secret string, expiresIn time.Duration
 }
 
 // Register valida os dados, gera o hash da senha e cria o usuário.
-func (s *AuthService) Register(ctx context.Context, in model.RegisterInput) (model.User, error) {
+//
+// Regra de acesso: sem login (authenticated = false), só é possível criar o
+// primeiro usuário do sistema. Depois disso, só usuários logados cadastram
+// outros; caso contrário, qualquer pessoa criaria uma conta e teria acesso a
+// todos os dados.
+func (s *AuthService) Register(ctx context.Context, in model.RegisterInput, authenticated bool) (model.User, error) {
+	if !authenticated {
+		// Checagem barata antes do bcrypt, que é caro de propósito.
+		// A checagem definitiva, sem condição de corrida, está em CreateFirst.
+		hasUsers, err := s.users.HasUsers(ctx)
+		if err != nil {
+			return model.User{}, err
+		}
+		if hasUsers {
+			return model.User{}, model.ErrAuthRequired
+		}
+	}
+
 	var v validator
 	name := normalizeName(&v, "name", in.Name)
 	email := normalizeEmail(&v, "email", in.Email)
@@ -68,6 +87,10 @@ func (s *AuthService) Register(ctx context.Context, in model.RegisterInput) (mod
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return model.User{}, fmt.Errorf("hashing password: %w", err)
+	}
+
+	if !authenticated {
+		return s.users.CreateFirst(ctx, name, email, string(hash))
 	}
 	return s.users.Create(ctx, name, email, string(hash))
 }

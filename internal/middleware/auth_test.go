@@ -78,3 +78,42 @@ func TestUserIDFromContextWithoutUser(t *testing.T) {
 		t.Errorf("got (%q, %v), want empty and false", id, ok)
 	}
 }
+
+func TestOptionalAuthenticate(t *testing.T) {
+	tests := []struct {
+		name       string
+		header     string
+		wantStatus int
+		wantUser   string
+	}{
+		{"no header passes without user", "", http.StatusOK, ""},
+		{"valid token passes with user", "Bearer good", http.StatusOK, "user-1"},
+		// Token inválido nunca vira "sem login".
+		{"invalid token is rejected", "Bearer bad", http.StatusUnauthorized, ""},
+		{"malformed header is rejected", "Token good", http.StatusUnauthorized, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotUser string
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotUser, _ = UserIDFromContext(r.Context())
+				w.WriteHeader(http.StatusOK)
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/auth/register", nil)
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			rec := httptest.NewRecorder()
+			OptionalAuthenticate(&fakeValidator{})(next).ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if gotUser != tt.wantUser {
+				t.Errorf("user = %q, want %q", gotUser, tt.wantUser)
+			}
+		})
+	}
+}

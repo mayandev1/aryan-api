@@ -61,6 +61,9 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	// para não vazar o contexto interno ("getting customer: ...").
 	for _, known := range domainErrors {
 		if errors.Is(err, known.err) {
+			if known.status == http.StatusUnauthorized {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="aryan-api"`)
+			}
 			writeJSON(w, known.status, ErrorResponse{Error: known.err.Error()})
 			return
 		}
@@ -84,6 +87,7 @@ var domainErrors = []struct {
 	{model.ErrOrderNotEditable, http.StatusConflict},
 	{model.ErrConcurrentUpdate, http.StatusConflict},
 	{model.ErrInvalidCredentials, http.StatusUnauthorized},
+	{model.ErrAuthRequired, http.StatusUnauthorized},
 }
 
 // decodeJSON lê um único objeto JSON do corpo, recusando campos desconhecidos.

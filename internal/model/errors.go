@@ -17,6 +17,8 @@ var (
 	// quais e-mails estão cadastrados.
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrInvalidToken       = errors.New("invalid or expired token")
+	// Depois que o primeiro usuário existe, só usuários logados cadastram outros.
+	ErrAuthRequired = errors.New("authentication required: only logged-in users can register new users")
 )
 
 // StatusTransitionError indica uma mudança de status não permitida.
