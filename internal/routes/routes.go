@@ -25,6 +25,11 @@ type Options struct {
 	// AuthRateLimiter limita /auth/login e /auth/register por IP.
 	// nil desativa o limite (usado nos testes de integração).
 	AuthRateLimiter *middleware.RateLimiter
+
+	// EnableSwagger serve a documentação interativa em /swagger.
+	// Desligado em produção: lá ela expõe o mapa da API e guarda o token
+	// no navegador.
+	EnableSwagger bool
 }
 
 // New monta o roteador com os middlewares globais e as rotas.
@@ -39,8 +44,10 @@ func New(h Handlers, tokens middleware.TokenValidator, opts Options) http.Handle
 
 	// Rotas públicas
 	r.Get("/health", h.Health.Check)
-	r.Get("/swagger", http.RedirectHandler("/swagger/index.html", http.StatusMovedPermanently).ServeHTTP)
-	r.Get("/swagger/*", swaggerHandler())
+	if opts.EnableSwagger {
+		r.Get("/swagger", http.RedirectHandler("/swagger/index.html", http.StatusMovedPermanently).ServeHTTP)
+		r.Get("/swagger/*", swaggerHandler())
+	}
 
 	r.Group(func(r chi.Router) {
 		if opts.AuthRateLimiter != nil {

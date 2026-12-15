@@ -11,6 +11,8 @@ import (
 // ambiente conta.)
 func setEnv(t *testing.T, port, dbURL, secret, expires string) {
 	t.Helper()
+	t.Setenv("APP_ENV", "")
+	t.Setenv("APP_HOST", "")
 	t.Setenv("APP_PORT", port)
 	t.Setenv("DATABASE_URL", dbURL)
 	t.Setenv("JWT_SECRET", secret)
@@ -28,6 +30,12 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.AppPort != "8080" {
 		t.Errorf("AppPort = %q, want default 8080", cfg.AppPort)
+	}
+	if cfg.AppHost != "127.0.0.1" {
+		t.Errorf("AppHost = %q, want default 127.0.0.1 (local only)", cfg.AppHost)
+	}
+	if cfg.Env != EnvDevelopment || cfg.IsProduction() {
+		t.Errorf("Env = %q, want default development", cfg.Env)
 	}
 	if cfg.JWTExpiresIn != 24*time.Hour {
 		t.Errorf("JWTExpiresIn = %v, want default 24h", cfg.JWTExpiresIn)
@@ -67,5 +75,24 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 				t.Errorf("err = %v, want error mentioning %s", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadEnvironment(t *testing.T) {
+	setEnv(t, "", "postgres://x", validSecret, "")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("APP_HOST", "0.0.0.0")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.IsProduction() || cfg.AppHost != "0.0.0.0" {
+		t.Errorf("got env %q host %q, want production / 0.0.0.0", cfg.Env, cfg.AppHost)
+	}
+
+	t.Setenv("APP_ENV", "staging")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_ENV") {
+		t.Errorf("err = %v, want error mentioning APP_ENV", err)
 	}
 }

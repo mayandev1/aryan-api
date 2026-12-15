@@ -99,7 +99,7 @@ func setup() error {
 		Auth:      handler.NewAuthHandler(authSvc),
 		Customers: handler.NewCustomerHandler(service.NewCustomerService(customerRepo)),
 		Orders:    handler.NewOrderHandler(service.NewOrderService(orderRepo, customerRepo)),
-	}, authSvc, routes.Options{}) // sem rate limit nos testes
+	}, authSvc, routes.Options{EnableSwagger: true}) // sem rate limit nos testes
 	server = httptest.NewServer(router)
 	return nil
 }

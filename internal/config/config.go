@@ -13,11 +13,21 @@ import (
 
 // Config reúne todas as configurações necessárias para subir a API.
 type Config struct {
+	Env          string // "development" ou "production"
+	AppHost      string
 	AppPort      string
 	DatabaseURL  string
 	JWTSecret    string
 	JWTExpiresIn time.Duration
 }
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+// IsProduction informa se a API está rodando em produção.
+func (c Config) IsProduction() bool { return c.Env == EnvProduction }
 
 // Load lê o arquivo .env (se existir) e as variáveis de ambiente.
 // Variáveis já definidas no ambiente têm prioridade sobre o .env.
@@ -27,11 +37,18 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
+		Env: getEnv("APP_ENV", EnvDevelopment),
+		// 127.0.0.1: por padrão só aceita conexões da própria máquina.
+		// Em contêiner/servidor, defina APP_HOST=0.0.0.0.
+		AppHost:     getEnv("APP_HOST", "127.0.0.1"),
 		AppPort:     getEnv("APP_PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),
 	}
 
+	if cfg.Env != EnvDevelopment && cfg.Env != EnvProduction {
+		return Config{}, errors.New("APP_ENV must be development or production")
+	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}

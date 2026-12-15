@@ -8,7 +8,7 @@
 //	@description	RESTful API for customer and order management built with Go and PostgreSQL.
 //	@description
 //	@description				**How to test here:** every endpoint already has "Try it out" enabled.
-//	@description				1. `POST /auth/register` to create a user.
+//	@description				1. `POST /auth/register` to create a user (the first user needs no token; after that, log in first to register others).
 //	@description				2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
 //	@description				3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
 //	@license.name				MIT
@@ -24,9 +24,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -83,10 +85,15 @@ func run() error {
 	}, authSvc, routes.Options{
 		// 5 tentativas seguidas por IP; depois, 1 a cada 12 segundos.
 		AuthRateLimiter: middleware.NewRateLimiter(12*time.Second, 5),
+		EnableSwagger:   !cfg.IsProduction(),
 	})
 
+	if cfg.IsProduction() && strings.Contains(cfg.DatabaseURL, "sslmode=disable") {
+		slog.Warn("production database connection is not encrypted: use sslmode=require or verify-full")
+	}
+
 	srv := &http.Server{
-		Addr:              ":" + cfg.AppPort,
+		Addr:              net.JoinHostPort(cfg.AppHost, cfg.AppPort),
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -96,7 +103,7 @@ func run() error {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		slog.Info("server started", "addr", srv.Addr)
+		slog.Info("server started", "addr", srv.Addr, "env", cfg.Env, "swagger", !cfg.IsProduction())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}

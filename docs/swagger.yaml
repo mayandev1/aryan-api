@@ -206,7 +206,7 @@ info:
     RESTful API for customer and order management built with Go and PostgreSQL.
 
     **How to test here:** every endpoint already has "Try it out" enabled.
-    1. `POST /auth/register` to create a user.
+    1. `POST /auth/register` to create a user (the first user needs no token; after that, log in first to register others).
     2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
     3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
   license:
