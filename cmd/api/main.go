@@ -3,9 +3,14 @@
 // As anotações abaixo (@title, @version...) são lidas pelo swag para gerar
 // a documentação OpenAPI em docs/. Para regenerar: swag init -g cmd/api/main.go
 //
-//	@title						ARYAN API
-//	@version					1.0
-//	@description				RESTful API for customer and order management built with Go and PostgreSQL.
+//	@title			ARYAN API
+//	@version		1.0
+//	@description	RESTful API for customer and order management built with Go and PostgreSQL.
+//	@description
+//	@description				**How to test here:** every endpoint already has "Try it out" enabled.
+//	@description				1. `POST /auth/register` to create a user.
+//	@description				2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
+//	@description				3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
 //	@license.name				MIT
 //	@license.url				https://github.com/mayandev1/aryan-api/blob/main/LICENSE
 //	@BasePath					/

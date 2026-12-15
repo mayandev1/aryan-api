@@ -1164,7 +1164,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "ARYAN API",
-	Description:      "RESTful API for customer and order management built with Go and PostgreSQL.",
+	Description:      "RESTful API for customer and order management built with Go and PostgreSQL.\n\n**How to test here:** every endpoint already has \"Try it out\" enabled.\n1. `POST /auth/register` to create a user.\n2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).\n3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

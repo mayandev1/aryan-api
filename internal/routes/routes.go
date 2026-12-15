@@ -6,7 +6,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
-	httpSwagger "github.com/swaggo/http-swagger/v2"
 
 	_ "github.com/mayandev1/aryan-api/docs" // registra a especificação gerada pelo swag
 	"github.com/mayandev1/aryan-api/internal/handler"
@@ -32,7 +31,8 @@ func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
 
 	// Rotas públicas
 	r.Get("/health", h.Health.Check)
-	r.Get("/swagger/*", httpSwagger.Handler())
+	r.Get("/swagger", http.RedirectHandler("/swagger/index.html", http.StatusMovedPermanently).ServeHTTP)
+	r.Get("/swagger/*", swaggerHandler())
 	r.Post("/auth/register", h.Auth.Register)
 	r.Post("/auth/login", h.Auth.Login)
 

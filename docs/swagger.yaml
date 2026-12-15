@@ -202,7 +202,13 @@ definitions:
     type: object
 info:
   contact: {}
-  description: RESTful API for customer and order management built with Go and PostgreSQL.
+  description: |-
+    RESTful API for customer and order management built with Go and PostgreSQL.
+
+    **How to test here:** every endpoint already has "Try it out" enabled.
+    1. `POST /auth/register` to create a user.
+    2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
+    3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
   license:
     name: MIT
     url: https://github.com/mayandev1/aryan-api/blob/main/LICENSE
