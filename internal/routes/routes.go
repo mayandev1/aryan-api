@@ -20,9 +20,16 @@ type Handlers struct {
 	Orders    *handler.OrderHandler
 }
 
+// Options ajusta comportamentos que mudam entre ambientes e nos testes.
+type Options struct {
+	// AuthRateLimiter limita /auth/login e /auth/register por IP.
+	// nil desativa o limite (usado nos testes de integração).
+	AuthRateLimiter *middleware.RateLimiter
+}
+
 // New monta o roteador com os middlewares globais e as rotas.
 // Rotas públicas: /health, /swagger e /auth/*. As demais exigem token JWT.
-func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
+func New(h Handlers, tokens middleware.TokenValidator, opts Options) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(chimw.RequestID)
@@ -33,9 +40,15 @@ func New(h Handlers, tokens middleware.TokenValidator) http.Handler {
 	r.Get("/health", h.Health.Check)
 	r.Get("/swagger", http.RedirectHandler("/swagger/index.html", http.StatusMovedPermanently).ServeHTTP)
 	r.Get("/swagger/*", swaggerHandler())
-	// Cadastro: sem token só cria o primeiro usuário (o handler decide).
-	r.With(middleware.OptionalAuthenticate(tokens)).Post("/auth/register", h.Auth.Register)
-	r.Post("/auth/login", h.Auth.Login)
+
+	r.Group(func(r chi.Router) {
+		if opts.AuthRateLimiter != nil {
+			r.Use(opts.AuthRateLimiter.Middleware)
+		}
+		// Cadastro: sem token só cria o primeiro usuário (o handler decide).
+		r.With(middleware.OptionalAuthenticate(tokens)).Post("/auth/register", h.Auth.Register)
+		r.Post("/auth/login", h.Auth.Login)
+	})
 
 	// Rotas privadas
 	r.Group(func(r chi.Router) {

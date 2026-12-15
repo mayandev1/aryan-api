@@ -33,6 +33,7 @@ import (
 	"github.com/mayandev1/aryan-api/internal/config"
 	"github.com/mayandev1/aryan-api/internal/database"
 	"github.com/mayandev1/aryan-api/internal/handler"
+	"github.com/mayandev1/aryan-api/internal/middleware"
 	"github.com/mayandev1/aryan-api/internal/repository"
 	"github.com/mayandev1/aryan-api/internal/routes"
 	"github.com/mayandev1/aryan-api/internal/service"
@@ -79,7 +80,10 @@ func run() error {
 		Auth:      handler.NewAuthHandler(authSvc),
 		Customers: handler.NewCustomerHandler(customerSvc),
 		Orders:    handler.NewOrderHandler(orderSvc),
-	}, authSvc)
+	}, authSvc, routes.Options{
+		// 5 tentativas seguidas por IP; depois, 1 a cada 12 segundos.
+		AuthRateLimiter: middleware.NewRateLimiter(12*time.Second, 5),
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.AppPort,
