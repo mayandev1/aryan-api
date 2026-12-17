@@ -19,6 +19,10 @@ var (
 	ErrInvalidToken       = errors.New("invalid or expired token")
 	// Depois que o primeiro usuário existe, só usuários logados cadastram outros.
 	ErrAuthRequired = errors.New("authentication required: only logged-in users can register new users")
+	// O setor do usuário não permite a ação.
+	ErrForbidden = errors.New("forbidden: your role does not allow this action")
+	// O sistema precisa ter sempre pelo menos um ADMIN.
+	ErrLastAdmin = errors.New("cannot change the role of the last ADMIN")
 )
 
 // StatusTransitionError indica uma mudança de status não permitida.

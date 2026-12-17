@@ -37,14 +37,14 @@ func TestAuthFlow(t *testing.T) {
 	mariaToken := maria.str("access_token")
 
 	t.Run("registration requires login once a user exists", func(t *testing.T) {
-		other := map[string]string{"name": "João", "email": "joao@example.com", "password": "senha-forte-123"}
+		other := map[string]string{"name": "João", "email": "joao@example.com", "password": "senha-forte-123", "role": "SALES"}
 		expect(t, call(t, http.MethodPost, "/auth/register", "", other), http.StatusUnauthorized)
 		expect(t, call(t, http.MethodPost, "/auth/register", "token-invalido", other), http.StatusUnauthorized)
 		expect(t, call(t, http.MethodPost, "/auth/register", mariaToken, other), http.StatusCreated)
 	})
 
 	t.Run("duplicate email ignores case", func(t *testing.T) {
-		dup := map[string]string{"name": "M2", "email": "MARIA@example.com", "password": "senha-forte-123"}
+		dup := map[string]string{"name": "M2", "email": "MARIA@example.com", "password": "senha-forte-123", "role": "SALES"}
 		expect(t, call(t, http.MethodPost, "/auth/register", mariaToken, dup), http.StatusConflict)
 	})
 

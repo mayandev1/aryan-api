@@ -70,6 +70,36 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Current user",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.User"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/register": {
             "post": {
                 "security": [
@@ -77,7 +107,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The first user can be created without a token. After that, only logged-in users can register new users.",
+                "description": "The first user is created without a token and is always ADMIN (role can be omitted).\nAfter that, only an ADMIN can register users and must choose their role:\nADMIN, SALES, LOGISTICS or FINANCE.",
                 "consumes": [
                     "application/json"
                 ],
@@ -118,6 +148,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Only ADMIN can register users",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "409": {
                         "description": "Email already registered",
                         "schema": {
@@ -146,6 +182,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES, LOGISTICS, FINANCE.",
                 "produces": [
                     "application/json"
                 ],
@@ -196,7 +233,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Email is stored in lowercase and must be unique (case-insensitive).",
+                "description": "Roles: ADMIN, SALES.\nEmail is stored in lowercase and must be unique (case-insensitive).",
                 "consumes": [
                     "application/json"
                 ],
@@ -237,6 +274,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "409": {
                         "description": "Email already registered",
                         "schema": {
@@ -259,6 +302,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES, LOGISTICS, FINANCE.",
                 "produces": [
                     "application/json"
                 ],
@@ -308,6 +352,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES.",
                 "consumes": [
                     "application/json"
                 ],
@@ -355,6 +400,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -381,7 +432,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Customers with orders cannot be deleted (409).",
+                "description": "Roles: ADMIN, SALES.\nCustomers with orders cannot be deleted (409).",
                 "tags": [
                     "customers"
                 ],
@@ -411,6 +462,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -433,6 +490,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES, LOGISTICS, FINANCE.",
                 "produces": [
                     "application/json"
                 ],
@@ -523,6 +581,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES, LOGISTICS, FINANCE.",
                 "produces": [
                     "application/json"
                 ],
@@ -573,7 +632,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "New orders start as PENDING. total_amount: non-negative, up to 2 decimal places.",
+                "description": "Roles: ADMIN, SALES.\nNew orders start as PENDING. total_amount: non-negative, up to 2 decimal places.",
                 "consumes": [
                     "application/json"
                 ],
@@ -614,6 +673,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "422": {
                         "description": "Validation error or customer not found",
                         "schema": {
@@ -630,6 +695,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Roles: ADMIN, SALES, LOGISTICS, FINANCE.",
                 "produces": [
                     "application/json"
                 ],
@@ -679,7 +745,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only PENDING orders can be edited (409 otherwise).",
+                "description": "Roles: ADMIN, SALES.\nOnly PENDING orders can be edited (409 otherwise).",
                 "consumes": [
                     "application/json"
                 ],
@@ -727,6 +793,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -755,7 +827,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Orders can be cancelled while PENDING, CONFIRMED or PROCESSING.",
+                "description": "Roles: ADMIN, SALES.\nOrders can be cancelled while PENDING, CONFIRMED or PROCESSING.",
                 "produces": [
                     "application/json"
                 ],
@@ -791,6 +863,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -813,7 +891,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Allowed transitions: PENDING→CONFIRMED|CANCELLED, CONFIRMED→PROCESSING|CANCELLED,\nPROCESSING→SHIPPED|CANCELLED, SHIPPED→DELIVERED. DELIVERED and CANCELLED are final.",
+                "description": "Roles: ADMIN, SALES, LOGISTICS.\nAllowed transitions: PENDING→CONFIRMED|CANCELLED, CONFIRMED→PROCESSING|CANCELLED,\nPROCESSING→SHIPPED|CANCELLED, SHIPPED→DELIVERED. DELIVERED and CANCELLED are final.\nWho sets each status: CONFIRMED and CANCELLED: ADMIN, SALES.\nPROCESSING, SHIPPED and DELIVERED: ADMIN, LOGISTICS.",
                 "consumes": [
                     "application/json"
                 ],
@@ -861,6 +939,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -875,6 +959,147 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unknown status",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Roles: ADMIN.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List users",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size (1-100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Items to skip",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.UserListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/users/{id}/role": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Roles: ADMIN. Takes effect on the user's next request, without a new login.\nThe system always keeps at least one ADMIN.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Change a user's role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateRoleInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.User"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Would leave the system without an ADMIN",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown role",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
@@ -925,6 +1150,25 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.Order"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                }
+            }
+        },
+        "handler.UserListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.User"
                     }
                 },
                 "limit": {
@@ -1092,8 +1336,49 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "example": "uma-senha-forte-123"
+                },
+                "role": {
+                    "enum": [
+                        "ADMIN",
+                        "SALES",
+                        "LOGISTICS",
+                        "FINANCE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Role"
+                        }
+                    ],
+                    "example": "ADMIN"
                 }
             }
+        },
+        "model.Role": {
+            "type": "string",
+            "enum": [
+                "ADMIN",
+                "SALES",
+                "LOGISTICS",
+                "FINANCE"
+            ],
+            "x-enum-comments": {
+                "RoleAdmin": "tudo, inclusive gerenciar usuários",
+                "RoleFinance": "somente leitura",
+                "RoleLogistics": "andamento da entrega dos pedidos",
+                "RoleSales": "clientes e pedidos (criar, editar, confirmar, cancelar)"
+            },
+            "x-enum-descriptions": [
+                "tudo, inclusive gerenciar usuários",
+                "clientes e pedidos (criar, editar, confirmar, cancelar)",
+                "andamento da entrega dos pedidos",
+                "somente leitura"
+            ],
+            "x-enum-varnames": [
+                "RoleAdmin",
+                "RoleSales",
+                "RoleLogistics",
+                "RoleFinance"
+            ]
         },
         "model.TokenResponse": {
             "type": "object",
@@ -1147,6 +1432,25 @@ const docTemplate = `{
                 }
             }
         },
+        "model.UpdateRoleInput": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "enum": [
+                        "ADMIN",
+                        "SALES",
+                        "LOGISTICS",
+                        "FINANCE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Role"
+                        }
+                    ],
+                    "example": "SALES"
+                }
+            }
+        },
         "model.User": {
             "type": "object",
             "properties": {
@@ -1164,6 +1468,20 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Maria Admin"
+                },
+                "role": {
+                    "enum": [
+                        "ADMIN",
+                        "SALES",
+                        "LOGISTICS",
+                        "FINANCE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Role"
+                        }
+                    ],
+                    "example": "ADMIN"
                 },
                 "updated_at": {
                     "type": "string"
@@ -1188,7 +1506,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "ARYAN API",
-	Description:      "RESTful API for customer and order management built with Go and PostgreSQL.\n\n**How to test here:** every endpoint already has \"Try it out\" enabled.\n1. `POST /auth/register` to create a user (the first user needs no token; after that, log in first to register others).\n2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).\n3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.",
+	Description:      "RESTful API for customer and order management built with Go and PostgreSQL.\n\n**How to test here:** every endpoint already has \"Try it out\" enabled.\n1. `POST /auth/register` to create a user (the first user needs no token and is always ADMIN; after that, only an ADMIN registers users and picks their role: ADMIN, SALES, LOGISTICS or FINANCE).\n2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).\n3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

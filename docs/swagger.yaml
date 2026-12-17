@@ -36,6 +36,19 @@ definitions:
         example: 0
         type: integer
     type: object
+  handler.UserListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/model.User'
+        type: array
+      limit:
+        example: 20
+        type: integer
+      offset:
+        example: 0
+        type: integer
+    type: object
   handler.healthResponse:
     properties:
       database:
@@ -147,7 +160,38 @@ definitions:
       password:
         example: uma-senha-forte-123
         type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/model.Role'
+        enum:
+        - ADMIN
+        - SALES
+        - LOGISTICS
+        - FINANCE
+        example: ADMIN
     type: object
+  model.Role:
+    enum:
+    - ADMIN
+    - SALES
+    - LOGISTICS
+    - FINANCE
+    type: string
+    x-enum-comments:
+      RoleAdmin: tudo, inclusive gerenciar usuários
+      RoleFinance: somente leitura
+      RoleLogistics: andamento da entrega dos pedidos
+      RoleSales: clientes e pedidos (criar, editar, confirmar, cancelar)
+    x-enum-descriptions:
+    - tudo, inclusive gerenciar usuários
+    - clientes e pedidos (criar, editar, confirmar, cancelar)
+    - andamento da entrega dos pedidos
+    - somente leitura
+    x-enum-varnames:
+    - RoleAdmin
+    - RoleSales
+    - RoleLogistics
+    - RoleFinance
   model.TokenResponse:
     properties:
       access_token:
@@ -184,6 +228,18 @@ definitions:
         - CANCELLED
         example: CONFIRMED
     type: object
+  model.UpdateRoleInput:
+    properties:
+      role:
+        allOf:
+        - $ref: '#/definitions/model.Role'
+        enum:
+        - ADMIN
+        - SALES
+        - LOGISTICS
+        - FINANCE
+        example: SALES
+    type: object
   model.User:
     properties:
       created_at:
@@ -197,6 +253,15 @@ definitions:
       name:
         example: Maria Admin
         type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/model.Role'
+        enum:
+        - ADMIN
+        - SALES
+        - LOGISTICS
+        - FINANCE
+        example: ADMIN
       updated_at:
         type: string
     type: object
@@ -206,7 +271,7 @@ info:
     RESTful API for customer and order management built with Go and PostgreSQL.
 
     **How to test here:** every endpoint already has "Try it out" enabled.
-    1. `POST /auth/register` to create a user (the first user needs no token; after that, log in first to register others).
+    1. `POST /auth/register` to create a user (the first user needs no token and is always ADMIN; after that, only an ADMIN registers users and picks their role: ADMIN, SALES, LOGISTICS or FINANCE).
     2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
     3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
   license:
@@ -248,12 +313,32 @@ paths:
       summary: Log in
       tags:
       - auth
+  /auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.User'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Current user
+      tags:
+      - auth
   /auth/register:
     post:
       consumes:
       - application/json
-      description: The first user can be created without a token. After that, only
-        logged-in users can register new users.
+      description: |-
+        The first user is created without a token and is always ADMIN (role can be omitted).
+        After that, only an ADMIN can register users and must choose their role:
+        ADMIN, SALES, LOGISTICS or FINANCE.
       parameters:
       - description: 'User data (password: 8 to 72 bytes)'
         in: body
@@ -276,6 +361,10 @@ paths:
           description: Token required (users already exist) or invalid
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Only ADMIN can register users
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "409":
           description: Email already registered
           schema:
@@ -295,6 +384,7 @@ paths:
       - auth
   /customers:
     get:
+      description: 'Roles: ADMIN, SALES, LOGISTICS, FINANCE.'
       parameters:
       - default: 20
         description: Page size (1-100)
@@ -329,7 +419,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Email is stored in lowercase and must be unique (case-insensitive).
+      description: |-
+        Roles: ADMIN, SALES.
+        Email is stored in lowercase and must be unique (case-insensitive).
       parameters:
       - description: Customer data
         in: body
@@ -352,6 +444,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "409":
           description: Email already registered
           schema:
@@ -367,7 +463,9 @@ paths:
       - customers
   /customers/{id}:
     delete:
-      description: Customers with orders cannot be deleted (409).
+      description: |-
+        Roles: ADMIN, SALES.
+        Customers with orders cannot be deleted (409).
       parameters:
       - description: Customer ID (UUID)
         in: path
@@ -385,6 +483,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -399,6 +501,7 @@ paths:
       tags:
       - customers
     get:
+      description: 'Roles: ADMIN, SALES, LOGISTICS, FINANCE.'
       parameters:
       - description: Customer ID (UUID)
         in: path
@@ -432,6 +535,7 @@ paths:
     put:
       consumes:
       - application/json
+      description: 'Roles: ADMIN, SALES.'
       parameters:
       - description: Customer ID (UUID)
         in: path
@@ -459,6 +563,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -478,6 +586,7 @@ paths:
       - customers
   /customers/{id}/orders:
     get:
+      description: 'Roles: ADMIN, SALES, LOGISTICS, FINANCE.'
       parameters:
       - description: Customer ID (UUID)
         in: path
@@ -536,6 +645,7 @@ paths:
       - health
   /orders:
     get:
+      description: 'Roles: ADMIN, SALES, LOGISTICS, FINANCE.'
       parameters:
       - default: 20
         description: Page size (1-100)
@@ -570,8 +680,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'New orders start as PENDING. total_amount: non-negative, up to
-        2 decimal places.'
+      description: |-
+        Roles: ADMIN, SALES.
+        New orders start as PENDING. total_amount: non-negative, up to 2 decimal places.
       parameters:
       - description: Order data
         in: body
@@ -594,6 +705,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "422":
           description: Validation error or customer not found
           schema:
@@ -605,6 +720,7 @@ paths:
       - orders
   /orders/{id}:
     get:
+      description: 'Roles: ADMIN, SALES, LOGISTICS, FINANCE.'
       parameters:
       - description: Order ID (UUID)
         in: path
@@ -638,7 +754,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Only PENDING orders can be edited (409 otherwise).
+      description: |-
+        Roles: ADMIN, SALES.
+        Only PENDING orders can be edited (409 otherwise).
       parameters:
       - description: Order ID (UUID)
         in: path
@@ -666,6 +784,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -685,7 +807,9 @@ paths:
       - orders
   /orders/{id}/cancel:
     post:
-      description: Orders can be cancelled while PENDING, CONFIRMED or PROCESSING.
+      description: |-
+        Roles: ADMIN, SALES.
+        Orders can be cancelled while PENDING, CONFIRMED or PROCESSING.
       parameters:
       - description: Order ID (UUID)
         in: path
@@ -707,6 +831,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -725,8 +853,11 @@ paths:
       consumes:
       - application/json
       description: |-
+        Roles: ADMIN, SALES, LOGISTICS.
         Allowed transitions: PENDING→CONFIRMED|CANCELLED, CONFIRMED→PROCESSING|CANCELLED,
         PROCESSING→SHIPPED|CANCELLED, SHIPPED→DELIVERED. DELIVERED and CANCELLED are final.
+        Who sets each status: CONFIRMED and CANCELLED: ADMIN, SALES.
+        PROCESSING, SHIPPED and DELIVERED: ADMIN, LOGISTICS.
       parameters:
       - description: Order ID (UUID)
         in: path
@@ -754,6 +885,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -771,6 +906,99 @@ paths:
       summary: Change order status
       tags:
       - orders
+  /users:
+    get:
+      description: 'Roles: ADMIN.'
+      parameters:
+      - default: 20
+        description: Page size (1-100)
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Items to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.UserListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List users
+      tags:
+      - users
+  /users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Roles: ADMIN. Takes effect on the user's next request, without a new login.
+        The system always keeps at least one ADMIN.
+      parameters:
+      - description: User ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateRoleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.User'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Would leave the system without an ADMIN
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "422":
+          description: Unknown role
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change a user's role
+      tags:
+      - users
 securityDefinitions:
   BearerAuth:
     description: Type "Bearer " followed by the token returned by POST /auth/login.

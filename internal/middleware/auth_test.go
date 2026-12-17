@@ -1,23 +1,30 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/mayandev1/aryan-api/internal/model"
 )
 
-// fakeValidator aceita apenas o token "good" e devolve o usuário "user-1".
+// fakeValidator aceita apenas o token "good" e devolve o usuário "user-1"
+// do setor SALES. O token "db-down" simula uma falha do banco.
 type fakeValidator struct {
 	received string
 }
 
-func (f *fakeValidator) ValidateToken(token string) (string, error) {
+func (f *fakeValidator) ValidateToken(_ context.Context, token string) (model.Principal, error) {
 	f.received = token
-	if token == "good" {
-		return "user-1", nil
+	switch token {
+	case "good":
+		return model.Principal{UserID: "user-1", Role: model.RoleSales}, nil
+	case "db-down":
+		return model.Principal{}, errors.New("connection refused")
 	}
-	return "", errors.New("invalid or expired token")
+	return model.Principal{}, model.ErrInvalidToken
 }
 
 func TestAuthenticate(t *testing.T) {
@@ -33,6 +40,8 @@ func TestAuthenticate(t *testing.T) {
 		{"invalid token", "Bearer bad", http.StatusUnauthorized},
 		{"valid token", "Bearer good", http.StatusOK},
 		{"scheme is case-insensitive", "bearer good", http.StatusOK},
+		// Falha interna não pode virar "token inválido" nem deixar passar.
+		{"validator failure", "Bearer db-down", http.StatusInternalServerError},
 	}
 
 	for _, tt := range tests {
@@ -43,7 +52,8 @@ func TestAuthenticate(t *testing.T) {
 			)
 			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
-				gotUserID, _ = UserIDFromContext(r.Context())
+				p, _ := PrincipalFromContext(r.Context())
+				gotUserID = p.UserID
 				w.WriteHeader(http.StatusOK)
 			})
 
@@ -58,6 +68,9 @@ func TestAuthenticate(t *testing.T) {
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
+			if tt.wantStatus != http.StatusOK && called {
+				t.Error("next handler must not run without a valid token")
+			}
 			if tt.wantStatus == http.StatusUnauthorized {
 				if called {
 					t.Error("next handler must not run without a valid token")
@@ -65,17 +78,57 @@ func TestAuthenticate(t *testing.T) {
 				if rec.Header().Get("WWW-Authenticate") == "" {
 					t.Error("401 response must include WWW-Authenticate header")
 				}
-			} else if gotUserID != "user-1" {
+			} else if tt.wantStatus == http.StatusOK && gotUserID != "user-1" {
 				t.Errorf("user ID in context = %q, want user-1", gotUserID)
 			}
 		})
 	}
 }
 
-func TestUserIDFromContextWithoutUser(t *testing.T) {
+func TestPrincipalFromContextWithoutUser(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	if id, ok := UserIDFromContext(req.Context()); ok || id != "" {
-		t.Errorf("got (%q, %v), want empty and false", id, ok)
+	if p, ok := PrincipalFromContext(req.Context()); ok || p != (model.Principal{}) {
+		t.Errorf("got (%+v, %v), want empty and false", p, ok)
+	}
+}
+
+func TestRequireRole(t *testing.T) {
+	tests := []struct {
+		name       string
+		principal  *model.Principal
+		wantStatus int
+	}{
+		{"allowed role", &model.Principal{UserID: "u", Role: model.RoleSales}, http.StatusOK},
+		{"other allowed role", &model.Principal{UserID: "u", Role: model.RoleAdmin}, http.StatusOK},
+		{"role not allowed", &model.Principal{UserID: "u", Role: model.RoleFinance}, http.StatusForbidden},
+		{"without authentication", nil, http.StatusUnauthorized},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusOK)
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/customers", nil)
+			if tt.principal != nil {
+				req = req.WithContext(context.WithValue(req.Context(), principalKey, *tt.principal))
+			}
+			rec := httptest.NewRecorder()
+			RequireRole(model.RoleAdmin, model.RoleSales)(next).ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if called != (tt.wantStatus == http.StatusOK) {
+				t.Errorf("next called = %v, want %v", called, tt.wantStatus == http.StatusOK)
+			}
+			if tt.wantStatus == http.StatusForbidden && rec.Body.String() != `{"error":"`+model.ErrForbidden.Error()+`"}`+"\n" {
+				t.Errorf("body = %q", rec.Body.String())
+			}
+		})
 	}
 }
 
@@ -97,7 +150,8 @@ func TestOptionalAuthenticate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotUser string
 			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				gotUser, _ = UserIDFromContext(r.Context())
+				p, _ := PrincipalFromContext(r.Context())
+				gotUser = p.UserID
 				w.WriteHeader(http.StatusOK)
 			})
 

@@ -8,7 +8,7 @@
 //	@description	RESTful API for customer and order management built with Go and PostgreSQL.
 //	@description
 //	@description				**How to test here:** every endpoint already has "Try it out" enabled.
-//	@description				1. `POST /auth/register` to create a user (the first user needs no token; after that, log in first to register others).
+//	@description				1. `POST /auth/register` to create a user (the first user needs no token and is always ADMIN; after that, only an ADMIN registers users and picks their role: ADMIN, SALES, LOGISTICS or FINANCE).
 //	@description				2. `POST /auth/login` with the same email and password: the token is filled in automatically (padlocks turn closed).
 //	@description				3. Call any `/customers` or `/orders` endpoint and click **Execute** to see the JSON response.
 //	@license.name				MIT
@@ -82,6 +82,7 @@ func run() error {
 		Auth:      handler.NewAuthHandler(authSvc),
 		Customers: handler.NewCustomerHandler(customerSvc),
 		Orders:    handler.NewOrderHandler(orderSvc),
+		Users:     handler.NewUserHandler(service.NewUserService(userRepo)),
 	}, authSvc, routes.Options{
 		// 5 tentativas seguidas por IP; depois, 1 a cada 12 segundos.
 		AuthRateLimiter: middleware.NewRateLimiter(12*time.Second, 5),

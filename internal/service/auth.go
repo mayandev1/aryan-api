@@ -18,14 +18,18 @@ const (
 	// recusamos, em vez de truncar silenciosamente.
 	maxPasswordBytes = 72
 	tokenIssuer      = "aryan-api"
+	roleChoices      = "must be one of ADMIN, SALES, LOGISTICS, FINANCE"
 )
 
 // UserRepository é o que o serviço de autenticação precisa da camada de dados.
 type UserRepository interface {
-	Create(ctx context.Context, name, email, passwordHash string) (model.User, error)
+	Create(ctx context.Context, name, email, passwordHash string, role model.Role) (model.User, error)
 	CreateFirst(ctx context.Context, name, email, passwordHash string) (model.User, error)
 	HasUsers(ctx context.Context) (bool, error)
 	GetByEmail(ctx context.Context, email string) (model.User, error)
+	GetByID(ctx context.Context, id string) (model.User, error)
+	List(ctx context.Context, limit, offset int) ([]model.User, error)
+	UpdateRole(ctx context.Context, id string, role model.Role) (model.User, error)
 }
 
 // AuthService cuida de cadastro, login e validação de tokens JWT.
@@ -53,12 +57,17 @@ func NewAuthService(users UserRepository, secret string, expiresIn time.Duration
 
 // Register valida os dados, gera o hash da senha e cria o usuário.
 //
-// Regra de acesso: sem login (authenticated = false), só é possível criar o
-// primeiro usuário do sistema. Depois disso, só usuários logados cadastram
-// outros; caso contrário, qualquer pessoa criaria uma conta e teria acesso a
-// todos os dados.
-func (s *AuthService) Register(ctx context.Context, in model.RegisterInput, authenticated bool) (model.User, error) {
-	if !authenticated {
+// Regras de acesso:
+//   - sem login (caller nil), só é possível criar o primeiro usuário do
+//     sistema, que é sempre ADMIN. Caso contrário, qualquer pessoa criaria
+//     uma conta e teria acesso aos dados;
+//   - depois disso, só um ADMIN cadastra usuários, escolhendo o setor de cada um.
+func (s *AuthService) Register(ctx context.Context, in model.RegisterInput, caller *model.Principal) (model.User, error) {
+	first := caller == nil
+	if !first && caller.Role != model.RoleAdmin {
+		return model.User{}, model.ErrForbidden
+	}
+	if first {
 		// Checagem barata antes do bcrypt, que é caro de propósito.
 		// A checagem definitiva, sem condição de corrida, está em CreateFirst.
 		hasUsers, err := s.users.HasUsers(ctx)
@@ -80,6 +89,12 @@ func (s *AuthService) Register(ctx context.Context, in model.RegisterInput, auth
 	case len(in.Password) > maxPasswordBytes:
 		v.add("password", fmt.Sprintf("must have at most %d bytes", maxPasswordBytes))
 	}
+	switch {
+	case first && in.Role != "" && in.Role != model.RoleAdmin:
+		v.add("role", "the first user is always ADMIN")
+	case !first && !in.Role.IsValid():
+		v.add("role", roleChoices)
+	}
 	if err := v.err(); err != nil {
 		return model.User{}, err
 	}
@@ -89,10 +104,10 @@ func (s *AuthService) Register(ctx context.Context, in model.RegisterInput, auth
 		return model.User{}, fmt.Errorf("hashing password: %w", err)
 	}
 
-	if !authenticated {
+	if first {
 		return s.users.CreateFirst(ctx, name, email, string(hash))
 	}
-	return s.users.Create(ctx, name, email, string(hash))
+	return s.users.Create(ctx, name, email, string(hash), in.Role)
 }
 
 // Login confere as credenciais e devolve um token JWT assinado.
@@ -130,8 +145,12 @@ func (s *AuthService) Login(ctx context.Context, in model.LoginInput) (model.Tok
 }
 
 // ValidateToken confere assinatura, algoritmo, emissor e validade do token
-// e devolve o ID do usuário (claim "sub").
-func (s *AuthService) ValidateToken(tokenString string) (string, error) {
+// e devolve o usuário (claim "sub") com o setor atual dele.
+//
+// O setor é lido do banco a cada requisição, e não guardado no token: assim
+// uma troca de setor vale na hora, e o token de um usuário que não existe
+// mais deixa de funcionar.
+func (s *AuthService) ValidateToken(ctx context.Context, tokenString string) (model.Principal, error) {
 	var claims jwt.RegisteredClaims
 	_, err := jwt.ParseWithClaims(tokenString, &claims,
 		func(*jwt.Token) (any, error) { return s.secret, nil },
@@ -143,8 +162,21 @@ func (s *AuthService) ValidateToken(tokenString string) (string, error) {
 		// para que cada assinatura tenha uma única representação aceita.
 		jwt.WithStrictDecoding(),
 	)
-	if err != nil || claims.Subject == "" {
-		return "", model.ErrInvalidToken
+	if err != nil || !model.IsValidUUID(claims.Subject) {
+		return model.Principal{}, model.ErrInvalidToken
 	}
-	return claims.Subject, nil
+
+	user, err := s.users.GetByID(ctx, claims.Subject)
+	switch {
+	case errors.Is(err, model.ErrNotFound):
+		return model.Principal{}, model.ErrInvalidToken
+	case err != nil:
+		return model.Principal{}, err
+	}
+	return model.Principal{UserID: user.ID, Role: user.Role}, nil
+}
+
+// CurrentUser devolve os dados do usuário autenticado.
+func (s *AuthService) CurrentUser(ctx context.Context, id string) (model.User, error) {
+	return s.users.GetByID(ctx, id)
 }

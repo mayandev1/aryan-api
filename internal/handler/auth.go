@@ -20,7 +20,9 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 // Register cadastra um usuário.
 //
 //	@Summary		Register a user
-//	@Description	The first user can be created without a token. After that, only logged-in users can register new users.
+//	@Description	The first user is created without a token and is always ADMIN (role can be omitted).
+//	@Description	After that, only an ADMIN can register users and must choose their role:
+//	@Description	ADMIN, SALES, LOGISTICS or FINANCE.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -29,6 +31,7 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 //	@Success		201		{object}	model.User
 //	@Failure		400		{object}	ErrorResponse
 //	@Failure		401		{object}	ErrorResponse	"Token required (users already exist) or invalid"
+//	@Failure		403		{object}	ErrorResponse	"Only ADMIN can register users"
 //	@Failure		409		{object}	ErrorResponse	"Email already registered"
 //	@Failure		422		{object}	ErrorResponse
 //	@Failure		429		{object}	ErrorResponse	"Too many requests"
@@ -40,8 +43,11 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, authenticated := middleware.UserIDFromContext(r.Context())
-	user, err := h.svc.Register(r.Context(), in, authenticated)
+	var caller *model.Principal
+	if p, ok := middleware.PrincipalFromContext(r.Context()); ok {
+		caller = &p
+	}
+	user, err := h.svc.Register(r.Context(), in, caller)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -74,4 +80,23 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, token)
+}
+
+// Me devolve os dados do usuário logado, inclusive o setor.
+//
+//	@Summary	Current user
+//	@Tags		auth
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	model.User
+//	@Failure	401	{object}	ErrorResponse
+//	@Router		/auth/me [get]
+func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
+	p, _ := middleware.PrincipalFromContext(r.Context())
+	user, err := h.svc.CurrentUser(r.Context(), p.UserID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
 }

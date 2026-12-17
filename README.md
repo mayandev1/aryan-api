@@ -12,6 +12,7 @@ API REST para gerenciamento de clientes e pedidos, com autenticação JWT, regra
 - [Como rodar](#como-rodar)
 - [Documentação interativa (Swagger)](#documentação-interativa-swagger)
 - [Endpoints](#endpoints)
+- [Setores e permissões](#setores-e-permissões)
 - [Regras de negócio](#regras-de-negócio)
 - [Exemplos com curl](#exemplos-com-curl)
 - [Testes](#testes)
@@ -25,6 +26,7 @@ API REST para gerenciamento de clientes e pedidos, com autenticação JWT, regra
 - **Pedidos:** criar, listar, consultar, listar por cliente, atualizar, mudar o status e cancelar.
 - **Status dos pedidos:** `PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED` e `CANCELLED`, com as transições validadas na camada Service.
 - **Autenticação:** cadastro de usuários, login com JWT e senhas guardadas com bcrypt. Todas as rotas de clientes e pedidos exigem token.
+- **Permissões por setor:** cada usuário pertence a um setor (`ADMIN`, `SALES`, `LOGISTICS` ou `FINANCE`), que define quais endpoints ele pode chamar.
 - **Valores monetários exatos:** `total_amount` é `NUMERIC(12,2)` no banco e trafega sem passar por `float`, então `0.1` continua `0.1`.
 - **Concorrência segura:** mudanças de status simultâneas no mesmo pedido não se sobrepõem.
 
@@ -153,27 +155,32 @@ swag init -g cmd/api/main.go -o docs --parseInternal
 
 ## Endpoints
 
-🔓 = público · 🔒 = exige `Authorization: Bearer <token>`
+🔓 = público · 🔒 = exige `Authorization: Bearer <token>`. A coluna **Setores** diz quem pode chamar cada rota; os demais recebem `403`.
 
-| | Método | Rota | Descrição |
-|---|---|---|---|
-| 🔓 | GET | `/health` | Saúde da API e do banco |
-| 🔓* | POST | `/auth/register` | Cadastra um usuário |
-| 🔓 | POST | `/auth/login` | Faz login e devolve o token JWT |
-| 🔒 | POST | `/customers` | Cria um cliente |
-| 🔒 | GET | `/customers?limit=&offset=` | Lista clientes (padrão 20, máximo 100) |
-| 🔒 | GET | `/customers/{id}` | Consulta um cliente |
-| 🔒 | PUT | `/customers/{id}` | Atualiza um cliente |
-| 🔒 | DELETE | `/customers/{id}` | Exclui um cliente sem pedidos |
-| 🔒 | GET | `/customers/{id}/orders` | Lista os pedidos de um cliente |
-| 🔒 | POST | `/orders` | Cria um pedido (status `PENDING`) |
-| 🔒 | GET | `/orders?limit=&offset=` | Lista pedidos |
-| 🔒 | GET | `/orders/{id}` | Consulta um pedido |
-| 🔒 | PUT | `/orders/{id}` | Atualiza descrição e valor (só em `PENDING`) |
-| 🔒 | PATCH | `/orders/{id}/status` | Muda o status |
-| 🔒 | POST | `/orders/{id}/cancel` | Cancela o pedido |
+| | Método | Rota | Descrição | Setores |
+|---|---|---|---|---|
+| 🔓 | GET | `/health` | Saúde da API e do banco | — |
+| 🔓* | POST | `/auth/register` | Cadastra um usuário | ADMIN* |
+| 🔓 | POST | `/auth/login` | Faz login e devolve o token JWT | — |
+| 🔒 | GET | `/auth/me` | Dados do usuário logado, inclusive o setor | todos |
+| 🔒 | GET | `/customers?limit=&offset=` | Lista clientes (padrão 20, máximo 100) | todos |
+| 🔒 | GET | `/customers/{id}` | Consulta um cliente | todos |
+| 🔒 | GET | `/customers/{id}/orders` | Lista os pedidos de um cliente | todos |
+| 🔒 | POST | `/customers` | Cria um cliente | ADMIN, SALES |
+| 🔒 | PUT | `/customers/{id}` | Atualiza um cliente | ADMIN, SALES |
+| 🔒 | DELETE | `/customers/{id}` | Exclui um cliente sem pedidos | ADMIN, SALES |
+| 🔒 | GET | `/orders?limit=&offset=` | Lista pedidos | todos |
+| 🔒 | GET | `/orders/{id}` | Consulta um pedido | todos |
+| 🔒 | POST | `/orders` | Cria um pedido (status `PENDING`) | ADMIN, SALES |
+| 🔒 | PUT | `/orders/{id}` | Atualiza descrição e valor (só em `PENDING`) | ADMIN, SALES |
+| 🔒 | PATCH | `/orders/{id}/status` | Muda o status | depende do status** |
+| 🔒 | POST | `/orders/{id}/cancel` | Cancela o pedido | ADMIN, SALES |
+| 🔒 | GET | `/users?limit=&offset=` | Lista usuários | ADMIN |
+| 🔒 | PATCH | `/users/{id}/role` | Muda o setor de um usuário | ADMIN |
 
-\* Sem token, o cadastro só funciona para o **primeiro usuário** do sistema. Depois disso, só um usuário logado pode cadastrar outros.
+\* Sem token, o cadastro só funciona para o **primeiro usuário** do sistema, que é sempre `ADMIN`. Depois disso, só um `ADMIN` cadastra usuários e escolhe o setor de cada um.
+
+\*\* Veja [Setores e permissões](#setores-e-permissões).
 
 ### Formato dos erros
 
@@ -187,10 +194,31 @@ Todos os erros seguem o mesmo formato:
 |---|---|
 | 400 | JSON malformado, campo desconhecido, ID que não é UUID, paginação inválida |
 | 401 | Sem token, token inválido ou expirado, credenciais erradas |
+| 403 | O setor do usuário não permite a ação |
 | 404 | Recurso não encontrado |
-| 409 | E-mail duplicado, transição de status proibida, pedido não editável, cliente com pedidos |
+| 409 | E-mail duplicado, transição de status proibida, pedido não editável, cliente com pedidos, rebaixar o último `ADMIN` |
 | 422 | Validação falhou (o campo `fields` diz o motivo de cada campo) ou cliente do pedido inexistente |
 | 429 | Limite de tentativas de login ou cadastro excedido (veja o cabeçalho `Retry-After`) |
+
+## Setores e permissões
+
+| Setor | O que faz |
+|---|---|
+| `ADMIN` | Tudo, inclusive cadastrar usuários e mudar o setor deles |
+| `SALES` (Vendas) | Cria e edita clientes e pedidos; confirma e cancela pedidos |
+| `LOGISTICS` (Logística) | Consulta tudo e cuida da entrega: `PROCESSING`, `SHIPPED` e `DELIVERED` |
+| `FINANCE` (Financeiro) | Somente leitura de clientes e pedidos |
+
+Quem pode levar um pedido a cada status:
+
+| Novo status | Setores |
+|---|---|
+| `CONFIRMED`, `CANCELLED` | ADMIN, SALES |
+| `PROCESSING`, `SHIPPED`, `DELIVERED` | ADMIN, LOGISTICS |
+
+- **A mudança de setor vale na hora.** O token guarda só o ID do usuário; o setor é lido do banco a cada requisição. Um usuário rebaixado perde o acesso na requisição seguinte, sem precisar esperar o token expirar.
+- **O sistema nunca fica sem `ADMIN`.** Rebaixar o último `ADMIN` é recusado com `409`, mesmo se dois `ADMIN`s tentarem rebaixar um ao outro ao mesmo tempo.
+- **Quem já tinha usuários antes desta funcionalidade:** a migration `000004` transforma o usuário mais antigo em `ADMIN` e os demais em `FINANCE` (somente leitura). Depois, o `ADMIN` ajusta o setor de cada um com `PATCH /users/{id}/role`.
 
 ## Regras de negócio
 
@@ -224,7 +252,7 @@ curl -X POST http://localhost:8080/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"name":"Maria","email":"maria@example.com","password":"senha-forte-123"}'
 
-# Fazer login e guardar o token
+# Fazer login e guardar o token (o primeiro usuário é ADMIN)
 TOKEN=$(curl -s -X POST http://localhost:8080/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"maria@example.com","password":"senha-forte-123"}' \
@@ -244,6 +272,11 @@ curl -X POST http://localhost:8080/orders \
 curl -X PATCH http://localhost:8080/orders/ORDER_ID/status \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"status":"CONFIRMED"}'
+
+# Cadastrar alguém da logística (só ADMIN)
+curl -X POST http://localhost:8080/auth/register \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"João","email":"joao@example.com","password":"senha-forte-456","role":"LOGISTICS"}'
 ```
 
 ## Testes
@@ -255,7 +288,7 @@ go test ./tests/...    # só os testes de integração
 ```
 
 - **Unitários** (`internal/...`): testam services, handlers, middlewares e configuração, usando repositórios falsos em memória. Não precisam de banco.
-- **Integração** (`tests/`): sobem a API completa contra um PostgreSQL real e cobrem o ciclo de vida dos pedidos, a precisão dos valores e requisições concorrentes.
+- **Integração** (`tests/`): sobem a API completa contra um PostgreSQL real e cobrem o ciclo de vida dos pedidos, a precisão dos valores, a matriz de permissões de cada setor e requisições concorrentes.
 
 Os testes de integração usam um banco **separado**, porque o schema dele é apagado e recriado a cada execução:
 
@@ -270,7 +303,8 @@ Eles se conectam usando a `DATABASE_URL` do `.env`, com `_test` acrescentado ao 
 - Senhas guardadas com **bcrypt**, entre 8 e 72 bytes.
 - **JWT HS256** com validação de algoritmo, emissor e expiração; tokens com `alg=none` ou outros algoritmos são recusados.
 - **Login sem vazamento de informação:** a mesma resposta e o mesmo tempo para e-mail inexistente e para senha errada.
-- **Cadastro fechado:** depois do primeiro usuário, só usuários logados cadastram outros. O cadastro inicial roda numa transação com lock, então requisições simultâneas não criam dois "primeiros usuários".
+- **Cadastro fechado:** depois do primeiro usuário, só um `ADMIN` cadastra outros. O cadastro inicial roda numa transação com lock, então requisições simultâneas não criam dois "primeiros usuários".
+- **Permissões por setor**, checadas em toda rota privada, com o setor lido do banco a cada requisição: o token de um usuário rebaixado ou removido perde o acesso na hora.
 - **Rate limit** no login e no cadastro: 5 tentativas seguidas por IP, depois 1 a cada 12 segundos.
 - **SQL sempre parametrizado**, sem concatenar valores nas consultas.
 - **Corpo das requisições limitado a 1 MiB**; campos desconhecidos são recusados; timeouts no servidor HTTP.
@@ -284,7 +318,7 @@ Eles se conectam usando a `DATABASE_URL` do `.env`, com `_test` acrescentado ao 
 - Use `sslmode=require` (ou `verify-full`) na `DATABASE_URL`.
 - Prefira um `JWT_EXPIRES_IN` curto (por exemplo, `1h`): tokens não podem ser revogados antes de expirar.
 - Atrás de um proxy, o rate limit por IP enxerga só o IP do proxy. Nesse caso, configure o limite no próprio proxy.
-- Todo usuário autenticado acessa todos os clientes e pedidos (modelo de sistema interno, sem papéis).
+- Os setores controlam **o que** cada usuário pode fazer, não **quais registros** ele vê: todos os setores consultam todos os clientes e pedidos (modelo de sistema interno).
 
 ## Variáveis de ambiente
 

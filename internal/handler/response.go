@@ -91,6 +91,8 @@ var domainErrors = []struct {
 	{model.ErrConcurrentUpdate, http.StatusConflict},
 	{model.ErrInvalidCredentials, http.StatusUnauthorized},
 	{model.ErrAuthRequired, http.StatusUnauthorized},
+	{model.ErrForbidden, http.StatusForbidden},
+	{model.ErrLastAdmin, http.StatusConflict},
 }
 
 // decodeJSON lê um único objeto JSON do corpo, recusando campos desconhecidos.

@@ -89,7 +89,8 @@ func setup() error {
 
 	customerRepo := repository.NewCustomerRepository(pool)
 	orderRepo := repository.NewOrderRepository(pool)
-	authSvc, err := service.NewAuthService(repository.NewUserRepository(pool), testJWTSecret, time.Hour)
+	userRepo := repository.NewUserRepository(pool)
+	authSvc, err := service.NewAuthService(userRepo, testJWTSecret, time.Hour)
 	if err != nil {
 		return err
 	}
@@ -99,6 +100,7 @@ func setup() error {
 		Auth:      handler.NewAuthHandler(authSvc),
 		Customers: handler.NewCustomerHandler(service.NewCustomerService(customerRepo)),
 		Orders:    handler.NewOrderHandler(service.NewOrderService(orderRepo, customerRepo)),
+		Users:     handler.NewUserHandler(service.NewUserService(userRepo)),
 	}, authSvc, routes.Options{EnableSwagger: true}) // sem rate limit nos testes
 	server = httptest.NewServer(router)
 	return nil

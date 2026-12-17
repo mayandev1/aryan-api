@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,7 +159,7 @@ func TestOrderUpdateStatus(t *testing.T) {
 
 	t.Run("allowed transition", func(t *testing.T) {
 		svc := NewOrderService(newFakeOrderRepo(order), &fakeCustomerRepo{})
-		got, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusConfirmed)
+		got, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusConfirmed, model.RoleAdmin)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -170,7 +171,7 @@ func TestOrderUpdateStatus(t *testing.T) {
 	t.Run("forbidden transition", func(t *testing.T) {
 		repo := newFakeOrderRepo(order)
 		svc := NewOrderService(repo, &fakeCustomerRepo{})
-		_, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusShipped)
+		_, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusShipped, model.RoleAdmin)
 
 		var trErr *model.StatusTransitionError
 		if !errors.As(err, &trErr) {
@@ -186,7 +187,7 @@ func TestOrderUpdateStatus(t *testing.T) {
 
 	t.Run("unknown status", func(t *testing.T) {
 		svc := NewOrderService(newFakeOrderRepo(order), &fakeCustomerRepo{})
-		_, err := svc.UpdateStatus(context.Background(), "o1", "LOST")
+		_, err := svc.UpdateStatus(context.Background(), "o1", "LOST", model.RoleAdmin)
 
 		var valErr *model.ValidationError
 		if !errors.As(err, &valErr) {
@@ -196,7 +197,7 @@ func TestOrderUpdateStatus(t *testing.T) {
 
 	t.Run("order not found", func(t *testing.T) {
 		svc := NewOrderService(newFakeOrderRepo(), &fakeCustomerRepo{})
-		_, err := svc.UpdateStatus(context.Background(), "missing", model.OrderStatusConfirmed)
+		_, err := svc.UpdateStatus(context.Background(), "missing", model.OrderStatusConfirmed, model.RoleAdmin)
 		if !errors.Is(err, model.ErrNotFound) {
 			t.Fatalf("err = %v, want ErrNotFound", err)
 		}
@@ -206,7 +207,7 @@ func TestOrderUpdateStatus(t *testing.T) {
 		repo := newFakeOrderRepo(order)
 		repo.failNextWrite = true
 		svc := NewOrderService(repo, &fakeCustomerRepo{})
-		_, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusConfirmed)
+		_, err := svc.UpdateStatus(context.Background(), "o1", model.OrderStatusConfirmed, model.RoleAdmin)
 		if !errors.Is(err, model.ErrConcurrentUpdate) {
 			t.Fatalf("err = %v, want ErrConcurrentUpdate", err)
 		}
@@ -225,7 +226,7 @@ func TestOrderCancel(t *testing.T) {
 			repo := newFakeOrderRepo(model.Order{ID: "o1", Status: status})
 			svc := NewOrderService(repo, &fakeCustomerRepo{})
 
-			_, err := svc.Cancel(context.Background(), "o1")
+			_, err := svc.Cancel(context.Background(), "o1", model.RoleAdmin)
 			if cancellable[status] && err != nil {
 				t.Errorf("cancel from %s: unexpected error %v", status, err)
 			}
@@ -285,5 +286,47 @@ func TestListByCustomerRequiresExistingCustomer(t *testing.T) {
 	}
 	if _, err := svc.ListByCustomer(context.Background(), "missing", 20, 0); !errors.Is(err, model.ErrNotFound) {
 		t.Errorf("missing customer: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestOrderStatusRoles(t *testing.T) {
+	// Status de partida de onde cada status de destino é alcançável.
+	from := map[model.OrderStatus]model.OrderStatus{
+		model.OrderStatusConfirmed:  model.OrderStatusPending,
+		model.OrderStatusCancelled:  model.OrderStatusPending,
+		model.OrderStatusProcessing: model.OrderStatusConfirmed,
+		model.OrderStatusShipped:    model.OrderStatusProcessing,
+		model.OrderStatusDelivered:  model.OrderStatusShipped,
+	}
+	sales := []model.OrderStatus{model.OrderStatusConfirmed, model.OrderStatusCancelled}
+	logistics := []model.OrderStatus{model.OrderStatusProcessing, model.OrderStatusShipped, model.OrderStatusDelivered}
+	allowed := map[model.Role][]model.OrderStatus{
+		model.RoleAdmin:     append(slices.Clone(sales), logistics...),
+		model.RoleSales:     sales,
+		model.RoleLogistics: logistics,
+		model.RoleFinance:   nil,
+	}
+
+	for role, targets := range allowed {
+		for to, start := range from {
+			t.Run(string(role)+"->"+string(to), func(t *testing.T) {
+				repo := newFakeOrderRepo(model.Order{ID: "o1", Status: start})
+				svc := NewOrderService(repo, &fakeCustomerRepo{})
+
+				_, err := svc.UpdateStatus(context.Background(), "o1", to, role)
+				if slices.Contains(targets, to) {
+					if err != nil {
+						t.Errorf("unexpected error: %v", err)
+					}
+					return
+				}
+				if !errors.Is(err, model.ErrForbidden) {
+					t.Errorf("err = %v, want ErrForbidden", err)
+				}
+				if repo.writes != 0 {
+					t.Error("repository must not be written when the role is not allowed")
+				}
+			})
+		}
 	}
 }

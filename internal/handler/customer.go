@@ -26,6 +26,7 @@ type CustomerListResponse struct {
 // Create cadastra um cliente.
 //
 //	@Summary		Create a customer
+//	@Description	Roles: ADMIN, SALES.
 //	@Description	Email is stored in lowercase and must be unique (case-insensitive).
 //	@Tags			customers
 //	@Accept			json
@@ -35,6 +36,7 @@ type CustomerListResponse struct {
 //	@Success		201		{object}	model.Customer
 //	@Failure		400		{object}	ErrorResponse
 //	@Failure		401		{object}	ErrorResponse
+//	@Failure		403		{object}	ErrorResponse
 //	@Failure		409		{object}	ErrorResponse	"Email already registered"
 //	@Failure		422		{object}	ErrorResponse
 //	@Router			/customers [post]
@@ -57,6 +59,7 @@ func (h *CustomerHandler) Create(w http.ResponseWriter, r *http.Request) {
 // List lista clientes com paginação.
 //
 //	@Summary	List customers
+//	@Description	Roles: ADMIN, SALES, LOGISTICS, FINANCE.
 //	@Tags		customers
 //	@Produce	json
 //	@Security	BearerAuth
@@ -84,6 +87,7 @@ func (h *CustomerHandler) List(w http.ResponseWriter, r *http.Request) {
 // Get busca um cliente pelo ID.
 //
 //	@Summary	Get a customer
+//	@Description	Roles: ADMIN, SALES, LOGISTICS, FINANCE.
 //	@Tags		customers
 //	@Produce	json
 //	@Security	BearerAuth
@@ -111,6 +115,7 @@ func (h *CustomerHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Update substitui os dados de um cliente.
 //
 //	@Summary	Update a customer
+//	@Description	Roles: ADMIN, SALES.
 //	@Tags		customers
 //	@Accept		json
 //	@Produce	json
@@ -120,6 +125,7 @@ func (h *CustomerHandler) Get(w http.ResponseWriter, r *http.Request) {
 //	@Success	200		{object}	model.Customer
 //	@Failure	400		{object}	ErrorResponse
 //	@Failure	401		{object}	ErrorResponse
+//	@Failure	403		{object}	ErrorResponse
 //	@Failure	404		{object}	ErrorResponse
 //	@Failure	409		{object}	ErrorResponse	"Email already registered"
 //	@Failure	422		{object}	ErrorResponse
@@ -148,6 +154,7 @@ func (h *CustomerHandler) Update(w http.ResponseWriter, r *http.Request) {
 // Delete exclui um cliente sem pedidos.
 //
 //	@Summary		Delete a customer
+//	@Description	Roles: ADMIN, SALES.
 //	@Description	Customers with orders cannot be deleted (409).
 //	@Tags			customers
 //	@Security		BearerAuth
@@ -155,6 +162,7 @@ func (h *CustomerHandler) Update(w http.ResponseWriter, r *http.Request) {
 //	@Success		204
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		401	{object}	ErrorResponse
+//	@Failure		403	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		409	{object}	ErrorResponse	"Customer has orders"
 //	@Router			/customers/{id} [delete]

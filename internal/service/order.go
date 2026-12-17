@@ -102,12 +102,16 @@ func (s *OrderService) Update(ctx context.Context, id string, in model.UpdateOrd
 	return order, err
 }
 
-// UpdateStatus muda o status seguindo as transições permitidas.
-func (s *OrderService) UpdateStatus(ctx context.Context, id string, to model.OrderStatus) (model.Order, error) {
+// UpdateStatus muda o status seguindo as transições permitidas e o setor de
+// quem pede a mudança (role).
+func (s *OrderService) UpdateStatus(ctx context.Context, id string, to model.OrderStatus, role model.Role) (model.Order, error) {
 	if !to.IsValid() {
 		return model.Order{}, &model.ValidationError{Fields: map[string]string{
 			"status": "must be one of PENDING, CONFIRMED, PROCESSING, SHIPPED, DELIVERED, CANCELLED",
 		}}
+	}
+	if !canSetStatus(role, to) {
+		return model.Order{}, model.ErrForbidden
 	}
 
 	current, err := s.orders.GetByID(ctx, id)
@@ -125,9 +129,9 @@ func (s *OrderService) UpdateStatus(ctx context.Context, id string, to model.Ord
 	return order, err
 }
 
-// Cancel é um atalho para UpdateStatus(id, CANCELLED).
-func (s *OrderService) Cancel(ctx context.Context, id string) (model.Order, error) {
-	return s.UpdateStatus(ctx, id, model.OrderStatusCancelled)
+// Cancel é um atalho para UpdateStatus(id, CANCELLED, role).
+func (s *OrderService) Cancel(ctx context.Context, id string, role model.Role) (model.Order, error) {
+	return s.UpdateStatus(ctx, id, model.OrderStatusCancelled, role)
 }
 
 func normalizeDescription(v *validator, description string) string {

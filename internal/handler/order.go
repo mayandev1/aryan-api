@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	"github.com/mayandev1/aryan-api/internal/middleware"
 	"github.com/mayandev1/aryan-api/internal/model"
 	"github.com/mayandev1/aryan-api/internal/service"
 )
@@ -26,6 +27,7 @@ type OrderListResponse struct {
 // Create cria um pedido com status PENDING.
 //
 //	@Summary		Create an order
+//	@Description	Roles: ADMIN, SALES.
 //	@Description	New orders start as PENDING. total_amount: non-negative, up to 2 decimal places.
 //	@Tags			orders
 //	@Accept			json
@@ -35,6 +37,7 @@ type OrderListResponse struct {
 //	@Success		201		{object}	model.Order
 //	@Failure		400		{object}	ErrorResponse
 //	@Failure		401		{object}	ErrorResponse
+//	@Failure		403		{object}	ErrorResponse
 //	@Failure		422		{object}	ErrorResponse	"Validation error or customer not found"
 //	@Router			/orders [post]
 func (h *OrderHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +59,7 @@ func (h *OrderHandler) Create(w http.ResponseWriter, r *http.Request) {
 // List lista pedidos com paginação.
 //
 //	@Summary	List orders
+//	@Description	Roles: ADMIN, SALES, LOGISTICS, FINANCE.
 //	@Tags		orders
 //	@Produce	json
 //	@Security	BearerAuth
@@ -83,6 +87,7 @@ func (h *OrderHandler) List(w http.ResponseWriter, r *http.Request) {
 // ListByCustomer lista os pedidos de um cliente.
 //
 //	@Summary	List orders of a customer
+//	@Description	Roles: ADMIN, SALES, LOGISTICS, FINANCE.
 //	@Tags		orders
 //	@Produce	json
 //	@Security	BearerAuth
@@ -117,6 +122,7 @@ func (h *OrderHandler) ListByCustomer(w http.ResponseWriter, r *http.Request) {
 // Get busca um pedido pelo ID.
 //
 //	@Summary	Get an order
+//	@Description	Roles: ADMIN, SALES, LOGISTICS, FINANCE.
 //	@Tags		orders
 //	@Produce	json
 //	@Security	BearerAuth
@@ -144,6 +150,7 @@ func (h *OrderHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Update altera descrição e valor de um pedido PENDING.
 //
 //	@Summary		Update an order
+//	@Description	Roles: ADMIN, SALES.
 //	@Description	Only PENDING orders can be edited (409 otherwise).
 //	@Tags			orders
 //	@Accept			json
@@ -154,6 +161,7 @@ func (h *OrderHandler) Get(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	model.Order
 //	@Failure		400		{object}	ErrorResponse
 //	@Failure		401		{object}	ErrorResponse
+//	@Failure		403		{object}	ErrorResponse
 //	@Failure		404		{object}	ErrorResponse
 //	@Failure		409		{object}	ErrorResponse	"Order is not PENDING"
 //	@Failure		422		{object}	ErrorResponse
@@ -182,8 +190,11 @@ func (h *OrderHandler) Update(w http.ResponseWriter, r *http.Request) {
 // UpdateStatus muda o status de um pedido.
 //
 //	@Summary		Change order status
+//	@Description	Roles: ADMIN, SALES, LOGISTICS.
 //	@Description	Allowed transitions: PENDING→CONFIRMED|CANCELLED, CONFIRMED→PROCESSING|CANCELLED,
 //	@Description	PROCESSING→SHIPPED|CANCELLED, SHIPPED→DELIVERED. DELIVERED and CANCELLED are final.
+//	@Description	Who sets each status: CONFIRMED and CANCELLED: ADMIN, SALES.
+//	@Description	PROCESSING, SHIPPED and DELIVERED: ADMIN, LOGISTICS.
 //	@Tags			orders
 //	@Accept			json
 //	@Produce		json
@@ -193,6 +204,7 @@ func (h *OrderHandler) Update(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	model.Order
 //	@Failure		400		{object}	ErrorResponse
 //	@Failure		401		{object}	ErrorResponse
+//	@Failure		403		{object}	ErrorResponse
 //	@Failure		404		{object}	ErrorResponse
 //	@Failure		409		{object}	ErrorResponse	"Transition not allowed"
 //	@Failure		422		{object}	ErrorResponse	"Unknown status"
@@ -210,7 +222,8 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	order, err := h.svc.UpdateStatus(r.Context(), id, in.Status)
+	p, _ := middleware.PrincipalFromContext(r.Context())
+	order, err := h.svc.UpdateStatus(r.Context(), id, in.Status, p.Role)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -221,6 +234,7 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 // Cancel cancela um pedido.
 //
 //	@Summary		Cancel an order
+//	@Description	Roles: ADMIN, SALES.
 //	@Description	Orders can be cancelled while PENDING, CONFIRMED or PROCESSING.
 //	@Tags			orders
 //	@Produce		json
@@ -229,6 +243,7 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 //	@Success		200	{object}	model.Order
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		401	{object}	ErrorResponse
+//	@Failure		403	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		409	{object}	ErrorResponse	"Order cannot be cancelled"
 //	@Router			/orders/{id}/cancel [post]
@@ -239,7 +254,8 @@ func (h *OrderHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	order, err := h.svc.Cancel(r.Context(), id)
+	p, _ := middleware.PrincipalFromContext(r.Context())
+	order, err := h.svc.Cancel(r.Context(), id, p.Role)
 	if err != nil {
 		writeError(w, r, err)
 		return
